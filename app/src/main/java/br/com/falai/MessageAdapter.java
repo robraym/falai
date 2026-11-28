@@ -147,6 +147,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         boolean largeMedia = false;
         if (imageMessage) {
             largeMedia = true;
+            bubble.setBackground(null);
             android.widget.ImageView photo = new android.widget.ImageView(c);
             int size = Math.min(Ui.dp(c, 224), c.getResources().getDisplayMetrics().widthPixels - Ui.dp(c, 100));
             photo.setLayoutParams(new LinearLayout.LayoutParams(size, Ui.dp(c, 224)));
