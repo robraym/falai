@@ -473,7 +473,7 @@ public final class ChatActivity extends FalaiActivity {
             picker.setPadding(Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14));
             menuBuilder.setCustomTitle(picker);
         }
-        if (!mine) menuBuilder.setNegativeButton(R.string.cancel, null);
+        menuBuilder.setNegativeButton(R.string.cancel, null);
         String currentReaction = currentReaction(doc);
         if (!deleted && currentReaction != null) {
             menuBuilder.setNeutralButton(R.string.remove_reaction, (menu, selected) -> saveReaction(doc, null));
@@ -484,14 +484,12 @@ public final class ChatActivity extends FalaiActivity {
             if (!deleted && !nonEditable) choices.add(getString(R.string.edit_message));
             if (!deleted) choices.add(getString(R.string.delete_for_all));
             choices.add(getString(R.string.delete_for_me));
-            choices.add(getString(R.string.cancel));
         }
         final int shareIndex = deleted ? -1 : choices.size();
         if (!deleted) choices.add(getString(R.string.share_content));
         menuBuilder.setItems(choices.toArray(new String[0]), (menu, item) -> {
             if (item == shareIndex) { shareMessage(doc); return; }
             if (!deleted && item == 0) { beginReply(doc); return; }
-            if (mine && item == (deleted ? choices.size() - 1 : shareIndex - 1)) return;
             int selected = deleted ? item : item - 1;
             if (!deleted && !nonEditable && selected == 0) {
                 EditText field = Ui.input(this, R.string.message_hint); field.setSingleLine(false); field.setText(doc.getString("text"));
