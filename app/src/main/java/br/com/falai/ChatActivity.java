@@ -192,7 +192,6 @@ public final class ChatActivity extends FalaiActivity {
                 android.content.res.ColorStateList.valueOf(Appearance.ripple(this)),
                 new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT), null));
         compactComposerIcon(photoButton);
-        photoButton.setTranslationY(Ui.dp(this, 1));
         inputBar.addView(photoButton);
         android.widget.ImageButton cameraButton = Ui.icon(this, R.drawable.ic_camera, R.string.take_photo, v -> takePhoto());
         cameraButton.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text_secondary)));
