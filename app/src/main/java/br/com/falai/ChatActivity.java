@@ -63,6 +63,7 @@ public final class ChatActivity extends FalaiActivity {
     private boolean loadingOlder, historyExhausted;
     private boolean chatReady;
     private boolean clearingChat;
+    private boolean sharedHandled;
     private com.google.firebase.Timestamp clearedBefore;
     private long localHistoryCutoff;
     private int timerHours;
@@ -77,6 +78,7 @@ public final class ChatActivity extends FalaiActivity {
     }
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        sharedHandled = state != null && state.getBoolean("sharedHandled", false);
         photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
             if (uri != null && model != null) model.preparePhoto(uri);
         });
@@ -205,7 +207,7 @@ public final class ChatActivity extends FalaiActivity {
         emojiButton.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Appearance.ripple(this)), Ui.shape(this, R.color.card, 24), null));
         compactComposerIcon(emojiButton);
         inputBar.addView(emojiButton);
-        // Keep the message field at its existing position as the three icons move closer.
+        // Separate the icon group from the text field.
         inputBar.addView(new View(this), new LinearLayout.LayoutParams(Ui.dp(this, 6), 1));
         composer = Ui.input(this, R.string.message_hint); composer.setSingleLine(false); composer.setMaxLines(5);
         composer.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -244,12 +246,37 @@ public final class ChatActivity extends FalaiActivity {
             search.setText(state.getString("messageQuery", ""));
             if (state.getBoolean("messageSearchOpen", false) || !messageQuery.isEmpty()) messageSearch.setVisibility(View.VISIBLE);
         }
+        root.post(this::confirmSharedContent);
+    }
+    private void confirmSharedContent() {
+        if (sharedHandled || isFinishing() || isDestroyed()) return;
+        String photo = getIntent().getStringExtra("sharedPhoto"), text = getIntent().getStringExtra("sharedText");
+        if (photo == null && text == null) return;
+        LinearLayout preview = Ui.column(this);
+        preview.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 20), 0);
+        if (photo != null) {
+            android.graphics.Bitmap bitmap = ChatMedia.preview(this, photo, 600);
+            if (bitmap == null) { sharedHandled = true; toast(R.string.share_invalid); return; }
+            android.widget.ImageView image = new android.widget.ImageView(this); image.setImageBitmap(bitmap);
+            image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            preview.addView(image, new LinearLayout.LayoutParams(-1, Ui.dp(this, 240)));
+        } else preview.addView(Ui.text(this, text, 16, false));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this); scroll.addView(preview);
+        AlertDialog confirm = new AlertDialog.Builder(this).setTitle(getString(R.string.share_confirm, name)).setView(scroll)
+                .setNegativeButton(R.string.cancel, (d, w) -> { sharedHandled = true; if (photo != null) ChatMedia.delete(this, photo); })
+                .setPositiveButton(R.string.send, (d, w) -> {
+                    sharedHandled = true;
+                    if (photo != null) model.sendPhoto(photo);
+                    else { model.draft = text; model.sendText(); }
+                }).create();
+        confirm.setOnCancelListener(d -> { sharedHandled = true; if (photo != null) ChatMedia.delete(this, photo); });
+        confirm.show();
     }
     private void compactComposerIcon(android.widget.ImageButton button) {
         button.setMinimumWidth(0);
         button.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        button.setPadding(Ui.dp(this, 1), Ui.dp(this, 12), Ui.dp(this, 1), Ui.dp(this, 12));
-        button.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 48)));
+        button.setPadding(Ui.dp(this, 3), Ui.dp(this, 12), Ui.dp(this, 3), Ui.dp(this, 12));
+        button.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 48)));
     }
     @Override protected void onStart() {
         super.onStart(); if (model == null) return;
@@ -459,9 +486,12 @@ public final class ChatActivity extends FalaiActivity {
             choices.add(getString(R.string.delete_for_me));
             choices.add(getString(R.string.cancel));
         }
+        final int shareIndex = deleted ? -1 : choices.size();
+        if (!deleted) choices.add(getString(R.string.share_content));
         menuBuilder.setItems(choices.toArray(new String[0]), (menu, item) -> {
+            if (item == shareIndex) { shareMessage(doc); return; }
             if (!deleted && item == 0) { beginReply(doc); return; }
-            if (item == choices.size() - 1) return;
+            if (mine && item == (deleted ? choices.size() - 1 : shareIndex - 1)) return;
             int selected = deleted ? item : item - 1;
             if (!deleted && !nonEditable && selected == 0) {
                 EditText field = Ui.input(this, R.string.message_hint); field.setSingleLine(false); field.setText(doc.getString("text"));
@@ -484,6 +514,39 @@ public final class ChatActivity extends FalaiActivity {
         AlertDialog dialog = menuBuilder.create();
         if (!deleted) populateReactionPicker(picker, doc, currentReaction, dialog);
         dialog.show();
+    }
+    private void shareMessage(DocumentSnapshot doc) {
+        if (HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))) return;
+        String content = doc.getString("text");
+        int gif = GifCatalog.index(content);
+        boolean photo = "image".equals(doc.getString("kind"));
+        if (!photo && gif < 0) {
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, content), getString(R.string.share_content))); return;
+        }
+        com.google.android.gms.tasks.Tasks.call(ContactsRepository.IO, () -> {
+            java.io.File file;
+            if (photo) {
+                file = ChatMedia.file(getApplicationContext(), doc.getString("mediaId"));
+                if (file == null || !file.isFile()) throw new java.io.IOException("photo-unavailable");
+            } else {
+                java.io.File folder = new java.io.File(getCacheDir(), "shared");
+                if (!folder.isDirectory() && !folder.mkdirs()) throw new java.io.IOException("storage-unavailable");
+                file = new java.io.File(folder, "animation-" + gif + ".gif");
+                try (java.io.InputStream input = getResources().openRawResource(GifCatalog.FILES[gif]);
+                     java.io.FileOutputStream output = new java.io.FileOutputStream(file)) {
+                    byte[] buffer = new byte[8192]; int count; while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                }
+            }
+            return androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".chatmedia", file);
+        }).addOnCompleteListener(this, task -> {
+            if (!task.isSuccessful()) { toast(R.string.share_photo_download); return; }
+            if (HistoryRetention.expired(doc)) return;
+            android.net.Uri uri = task.getResult();
+            Intent share = new Intent(Intent.ACTION_SEND).setType(photo ? "image/jpeg" : "image/gif")
+                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            share.setClipData(android.content.ClipData.newRawUri("media", uri));
+            startActivity(Intent.createChooser(share, getString(R.string.share_content)));
+        });
     }
     private void beginReply(DocumentSnapshot doc) {
         if (!canReply(doc)) return;
@@ -705,6 +768,7 @@ public final class ChatActivity extends FalaiActivity {
     }
     @Override protected void onSaveInstanceState(@NonNull Bundle out) {
         super.onSaveInstanceState(out); if (model == null) return;
+        out.putBoolean("sharedHandled", sharedHandled);
         out.putString("messageQuery", messageQuery); out.putString("draft", model.draft); out.putString("pendingId", model.pendingId); out.putString("pendingText", model.pendingText);
         out.putString("pendingKind", model.pendingKind);
         if (pendingCameraUri != null) out.putString("pendingCameraUri", pendingCameraUri.toString());
