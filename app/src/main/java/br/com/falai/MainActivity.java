@@ -615,9 +615,10 @@ public final class MainActivity extends FalaiActivity {
     }
     private void showAppUpdate() {
         if (appUpdates.openExisting()) return;
+        AppUpdate announced = UpdateNotice.available(this);
+        if (announced != null) { appUpdates.download(announced); return; }
         AppUpdateDialog about = new AppUpdateDialog(this);
         about.setInstalledDetails(installedApkDetails());
-        AppUpdate announced = UpdateNotice.available(this);
         about.setMessage(announced == null ? "" : getString(R.string.apk_update_notification_title));
         about.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
         if (announced != null) {
@@ -639,7 +640,6 @@ public final class MainActivity extends FalaiActivity {
             if (isFinishing() || isDestroyed() || !about.isShowing()) return;
             check.setVisibility(View.GONE);
             about.hideProgress();
-            about.refreshLastCheck();
             if (!task.isSuccessful()) {
                 Exception failure = task.getException();
                 if (failure instanceof AppUpdate.CheckWait) {

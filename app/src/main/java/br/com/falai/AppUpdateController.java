@@ -49,7 +49,7 @@ final class AppUpdateController implements DefaultLifecycleObserver {
     }
     boolean openExisting() {
         if (!ApkDownload.pending(app)) return false;
-        update = ApkDownload.saved(app); installRequested = false; showDialog(); refresh(); return true;
+        update = ApkDownload.saved(app); installRequested = true; showDialog(); refresh(); return true;
     }
     boolean isOpen() { return showing(); }
     void restore() { restoreOnStart = true; }
@@ -89,7 +89,7 @@ final class AppUpdateController implements DefaultLifecycleObserver {
     }
     private void begin() {
         if (busy || update == null) return;
-        busy = true; failure = 0; verifiedId = -1; installRequested = false;
+        busy = true; failure = 0; verifiedId = -1; installRequested = true;
         detail.setVisibility(View.GONE);
         dialog.setProgressState(true, 0, ""); status.setText(R.string.apk_preparing_download); buttons(false, true);
         AppUpdate offered = update;

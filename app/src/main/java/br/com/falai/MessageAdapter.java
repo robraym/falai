@@ -165,6 +165,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             bubble.addView(photo);
         } else if (!deleted && GifCatalog.index(content) >= 0) {
             largeMedia = true;
+            bubble.setBackground(null);
             LocalGifView gif = new LocalGifView(c, GifCatalog.index(content)); holder.gif = gif;
             int size = Math.min(Ui.dp(c, 176), c.getResources().getDisplayMetrics().widthPixels - Ui.dp(c, 96));
             bubble.addView(gif, new LinearLayout.LayoutParams(size, size));
@@ -172,6 +173,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             content = GifCatalog.preview(c, content); text = new android.text.SpannableString("\uFFFC"); message.setGravity(Gravity.END);
         } else if (!deleted && !"nudge".equals(doc.getString("kind")) && AnimatedEmoji.index(content) >= 0) {
             largeMedia = true;
+            bubble.setBackground(null);
             AnimatedEmojiView animated = new AnimatedEmojiView(c, content);
             holder.animated = animated;
             animated.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -181,7 +183,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             text = new android.text.SpannableString("\uFFFC");
             message.setGravity(Gravity.END);
         }
-        if (largeMedia) addMediaFooter(bubble, c, time, status);
+        if (largeMedia) addMediaFooter(bubble, c, time, status, imageMessage, holder.animated != null);
         else {
             text.setSpan(new MessageMetaSpan(c, time, status), text.length() - 1, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             message.setText(text); bubble.addView(message);
@@ -223,12 +225,20 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             }
         }
     }
-    private static void addMediaFooter(LinearLayout bubble, android.content.Context context, String time, int status) {
-        String checks = status == 0 ? "" : status == 1 ? " ✓" : " ✓✓";
-        TextView footer = Ui.text(context, time + checks, 11, false);
-        footer.setGravity(Gravity.END); footer.setPadding(0, Ui.dp(context, 3), Ui.dp(context, 2), 0);
-        footer.setTextColor(context.getColor(status == 3 ? R.color.check_read : R.color.text_secondary));
-        bubble.addView(footer, new LinearLayout.LayoutParams(-1, -2));
+    private static void addMediaFooter(LinearLayout bubble, android.content.Context context, String time, int status,
+            boolean photo, boolean emoji) {
+        android.text.SpannableString metadata = new android.text.SpannableString("\u200B\uFFFC");
+        metadata.setSpan(new MessageMetaSpan(context, time, status), 1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView footer = Ui.text(context, metadata, 11, false);
+        footer.setIncludeFontPadding(false);
+        footer.setLineSpacing(0, 1);
+        footer.setGravity(Gravity.END); footer.setPadding(0, photo ? Ui.dp(context, 3) : 0, Ui.dp(context, 2), 0);
+        footer.setContentDescription(time + (status == 0 ? "" : " " + context.getString(status == 3
+                ? R.string.message_read : status == 2 ? R.string.message_delivered : R.string.message_sent)));
+        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
+        // Animated glyphs reserve extra space for motion; bring metadata into that empty edge.
+        footerParams.topMargin = photo ? 0 : -Ui.dp(context, emoji ? 10 : 4);
+        bubble.addView(footer, footerParams);
     }
     static String quoteText(android.content.Context context, String kind, String text, boolean mine, DocumentSnapshot original) {
         if (original != null && (HistoryRetention.expired(original) || Boolean.TRUE.equals(original.getBoolean("deletedForAll")))) {
