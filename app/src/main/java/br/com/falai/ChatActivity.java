@@ -185,13 +185,14 @@ public final class ChatActivity extends FalaiActivity {
         LinearLayout inputBar = Ui.row(this); inputBar.setGravity(Gravity.BOTTOM); inputBar.setBaselineAligned(false);
         inputBar.setBackground(Ui.shape(this, R.color.card, 24));
         composerRow.addView(inputBar, new LinearLayout.LayoutParams(0, -2, 1));
+        inputBar.addView(new View(this), new LinearLayout.LayoutParams(Ui.dp(this, 6), 1));
         android.widget.ImageButton photoButton = Ui.icon(this, R.drawable.ic_photo, R.string.send_photo, v -> choosePhoto());
         photoButton.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text_secondary)));
         photoButton.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Appearance.ripple(this)),
                 new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT), null));
         compactComposerIcon(photoButton);
-        photoButton.setPadding(0, Ui.dp(this, 12), Ui.dp(this, 6), Ui.dp(this, 12));
+        photoButton.setTranslationY(Ui.dp(this, 1));
         inputBar.addView(photoButton);
         android.widget.ImageButton cameraButton = Ui.icon(this, R.drawable.ic_camera, R.string.take_photo, v -> takePhoto());
         cameraButton.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text_secondary)));
@@ -205,6 +206,8 @@ public final class ChatActivity extends FalaiActivity {
         emojiButton.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Appearance.ripple(this)), Ui.shape(this, R.color.card, 24), null));
         compactComposerIcon(emojiButton);
         inputBar.addView(emojiButton);
+        // Keep the message field at its existing position as the three icons move closer.
+        inputBar.addView(new View(this), new LinearLayout.LayoutParams(Ui.dp(this, 6), 1));
         composer = Ui.input(this, R.string.message_hint); composer.setSingleLine(false); composer.setMaxLines(5);
         composer.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setBackgroundColor(android.graphics.Color.TRANSPARENT); composer.setMinHeight(Ui.dp(this, 48));
@@ -246,8 +249,8 @@ public final class ChatActivity extends FalaiActivity {
     private void compactComposerIcon(android.widget.ImageButton button) {
         button.setMinimumWidth(0);
         button.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-        button.setPadding(Ui.dp(this, 3), Ui.dp(this, 12), Ui.dp(this, 3), Ui.dp(this, 12));
-        button.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 48)));
+        button.setPadding(Ui.dp(this, 1), Ui.dp(this, 12), Ui.dp(this, 1), Ui.dp(this, 12));
+        button.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 48)));
     }
     @Override protected void onStart() {
         super.onStart(); if (model == null) return;
