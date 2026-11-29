@@ -590,7 +590,7 @@ public final class MainActivity extends FalaiActivity {
         updateNotices.setOnClickListener(view -> updates.setChecked(!updates.isChecked()));
         general.addView(updateNotices);
     }
-    private void compactSettingsRow(LinearLayout row) {
+    void compactSettingsRow(LinearLayout row) {
         row.setMinimumHeight(Ui.dp(this, 64));
         row.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
         LinearLayout labels = (LinearLayout) row.getChildAt(1);

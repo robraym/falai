@@ -50,6 +50,7 @@ final class Transcription {
     static void addSetting(MainActivity activity, LinearLayout parent) {
         String owner = Backend.uid(); SharedPreferences prefs = preferences(activity);
         LinearLayout row = Ui.optionRow(activity, R.drawable.ic_microphone, activity.getString(R.string.transcription_setting), "", false, null);
+        activity.compactSettingsRow(row);
         LinearLayout labels = (LinearLayout) row.getChildAt(1); TextView summary = (TextView) labels.getChildAt(1);
         summary.setMaxLines(Integer.MAX_VALUE); summary.setEllipsize(null); summary.setTextSize(12);
         androidx.appcompat.widget.SwitchCompat toggle = new androidx.appcompat.widget.SwitchCompat(activity);

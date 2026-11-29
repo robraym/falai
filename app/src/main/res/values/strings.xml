@@ -127,9 +127,9 @@
     <string name="audio_pause">Pausar áudio</string>
     <string name="audio_loading">Carregando áudio…</string>
     <string name="audio_seek">Posição de reprodução do áudio</string>
-    <string name="transcription_setting">Transcrever áudios automaticamente</string>
-    <string name="transcription_off_summary">Áudios recebidos em português. Ao ativar, baixa um modelo de 31 MB para usar no aparelho.</string>
-    <string name="transcription_on_summary">Português · transcrição no aparelho, sem enviar áudio a outro serviço.</string>
+    <string name="transcription_setting">Transcrições de mensagens de voz</string>
+    <string name="transcription_off_summary">Ative para ler as mensagens de voz recebidas.</string>
+    <string name="transcription_on_summary">Leia as mensagens de voz recebidas.</string>
     <string name="transcription_download">Baixando modelo de português: %1$d%%</string>
     <string name="transcription_model_failed">Não foi possível baixar o modelo. Confira a conexão e o espaço livre. Toque para tentar novamente.</string>
     <string name="transcription_result">%1$s</string>
