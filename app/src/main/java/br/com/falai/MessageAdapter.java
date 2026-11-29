@@ -145,7 +145,19 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         android.text.SpannableString text = new android.text.SpannableString((content.isEmpty() ? "" : content + "  ") + "\uFFFC");
         int status = mine ? doc.getTimestamp("readAt") != null ? 3 : doc.getTimestamp("deliveredAt") != null ? 2 : 1 : 0;
         boolean largeMedia = false;
-        if (imageMessage) {
+        if (!deleted && "audio".equals(doc.getString("kind"))) {
+            largeMedia = true;
+            bubble.setPadding(bubble.getPaddingLeft(), Ui.dp(c, 3), bubble.getPaddingRight(), Ui.dp(c, 3));
+            Long duration = doc.getLong("durationMs");
+            String chat = doc.getReference().getParent().getParent().getId();
+            String senderName = mine && Backend.auth().getCurrentUser() != null ? Backend.auth().getCurrentUser().getDisplayName() : contactName.get();
+            if (senderName == null) senderName = c.getString(R.string.app_name);
+            AudioMessageView audio = new AudioMessageView(c, chat, doc.getString("mediaId"), mine, duration == null ? 0 : duration, doc.getString("senderId"), senderName, time, status);
+            int audioWidth = Math.min(Ui.dp(c, 240), c.getResources().getDisplayMetrics().widthPixels - Ui.dp(c, 100));
+            bubble.addView(audio, new LinearLayout.LayoutParams(audioWidth, -2));
+            audio.setOnLongClickListener(view -> { actions.accept(doc); return true; });
+            if (!mine) bubble.addView(new Transcription.Text(c, doc.getString("mediaId")), new LinearLayout.LayoutParams(audioWidth, -2));
+        } else if (imageMessage) {
             largeMedia = true;
             bubble.setBackground(null);
             android.widget.ImageView photo = new android.widget.ImageView(c);
@@ -184,7 +196,9 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             text = new android.text.SpannableString("\uFFFC");
             message.setGravity(Gravity.END);
         }
-        if (largeMedia) addMediaFooter(bubble, c, time, status, imageMessage, holder.animated != null);
+        if (largeMedia) {
+            if (!"audio".equals(doc.getString("kind"))) addMediaFooter(bubble, c, time, status, imageMessage, holder.animated != null);
+        }
         else {
             text.setSpan(new MessageMetaSpan(c, time, status), text.length() - 1, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             message.setText(text); bubble.addView(message);
@@ -247,6 +261,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         }
         if ("nudge".equals(kind)) return context.getString(mine ? R.string.nudge_sent : R.string.nudge_received);
         if ("image".equals(kind)) return context.getString(R.string.sent_photo);
+        if ("audio".equals(kind)) return "🎤 " + context.getString(R.string.audio_play);
         return text == null || text.isEmpty() ? context.getString(R.string.reply_unavailable) : GifCatalog.preview(context, text);
     }
     static LinearLayout quoteView(android.content.Context context, String author, String excerpt) {

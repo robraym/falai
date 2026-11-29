@@ -45,29 +45,34 @@ public final class ChatViewModel extends AndroidViewModel {
                     }
                 });
     }
+    void sendAudio(String id) {
+        if (busy || pendingId != null) return;
+        pendingId = id; pendingKind = "audio"; pendingText = "🎤 Áudio"; sendError = 0; send();
+    }
     private void send() {
         if (!owner.equals(Backend.uid())) { failed = true; changed(); return; }
         busy = true; failed = false; changed();
         final String messageId = pendingId, text = pendingText, kind = pendingKind;
         final android.os.Bundle replyTo = reply == null ? null : new android.os.Bundle(reply);
         java.util.Map<String, Object> data = Backend.data("chatId", chatId, "messageId", messageId);
-        if ("image".equals(kind)) { data.put("kind", "image"); data.put("mediaId", messageId); }
+        boolean media = "image".equals(kind) || "audio".equals(kind);
+        if (media) { data.put("kind", kind); data.put("mediaId", messageId); }
         else data.put("text", text);
         if (replyTo != null) data.put("replyToId", replyTo.getString("id"));
-        com.google.android.gms.tasks.Task<?> sendTask = "image".equals(kind)
-                ? com.google.android.gms.tasks.Tasks.call(ContactsRepository.IO, () -> ChatMedia.read(getApplication(), messageId))
-                    .onSuccessTask(bytes -> Backend.uploadChatMedia(chatId, messageId, bytes))
+        com.google.android.gms.tasks.Task<?> sendTask = media
+                ? com.google.android.gms.tasks.Tasks.call(ContactsRepository.IO, () -> "audio".equals(kind) ? ChatAudio.read(getApplication(), messageId) : ChatMedia.read(getApplication(), messageId))
+                    .onSuccessTask(bytes -> Backend.uploadChatMedia(chatId, messageId, bytes, "audio".equals(kind) ? "audio/aac" : "image/jpeg"))
                     .onSuccessTask(ignored -> Backend.call("sendMessage", data))
                 : Backend.call("sendMessage", data);
         sendTask
                 .addOnCompleteListener(task -> {
                     busy = false;
-                    if (task.isSuccessful()) { if (!"image".equals(kind) && GifCatalog.index(text) < 0) draft = ""; reply = null; clearPending(false); }
+                    if (task.isSuccessful()) { if (!media && GifCatalog.index(text) < 0) draft = ""; reply = null; clearPending(false); }
                     else {
                         failed = true; Exception error = task.getException();
-                        sendError = "image".equals(kind) && error instanceof Backend.ApiException
+                        sendError = media && error instanceof Backend.ApiException
                                 && "resource-exhausted".equals(((Backend.ApiException) error).code)
-                                ? R.string.photo_daily_limit : R.string.error_send;
+                                ? ("audio".equals(kind) ? R.string.audio_daily_limit : R.string.photo_daily_limit) : R.string.error_send;
                         changed();
                     }
                 });
@@ -78,6 +83,7 @@ public final class ChatViewModel extends AndroidViewModel {
     }
     private void clearPending(boolean deletePhoto) {
         if (deletePhoto && "image".equals(pendingKind)) ChatMedia.delete(getApplication(), pendingId);
+        if (deletePhoto && "audio".equals(pendingKind)) ChatAudio.delete(getApplication(), pendingId);
         pendingId = null; pendingText = null; pendingKind = null; failed = false; sendError = 0; changed();
     }
     void sendNudge() {

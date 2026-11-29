@@ -63,6 +63,9 @@ final class Backend {
         }));
     }
     static Task<Void> uploadChatMedia(String chatId, String messageId, byte[] bytes) {
+        return uploadChatMedia(chatId, messageId, bytes, "image/jpeg");
+    }
+    static Task<Void> uploadChatMedia(String chatId, String messageId, byte[] bytes, String mime) {
         if (auth().getCurrentUser() == null || bytes == null || bytes.length < 4 || bytes.length > ChatMedia.MAX_BYTES)
             return Tasks.forException(new ApiException("invalid-argument"));
         String owner = uid();
@@ -71,7 +74,7 @@ final class Backend {
             HttpURLConnection connection = (HttpURLConnection) new URL(BuildConfig.WORKER_URL + "/v1/uploadChatMedia").openConnection();
             try {
                 connection.setRequestMethod("POST"); connection.setConnectTimeout(20000); connection.setReadTimeout(45000);
-                connection.setRequestProperty("Authorization", "Bearer " + token.getToken()); connection.setRequestProperty("Content-Type", "image/jpeg");
+                connection.setRequestProperty("Authorization", "Bearer " + token.getToken()); connection.setRequestProperty("Content-Type", mime);
                 connection.setRequestProperty("X-Chat-Id", chatId); connection.setRequestProperty("X-Message-Id", messageId);
                 connection.setDoOutput(true); connection.setFixedLengthStreamingMode(bytes.length);
                 try (java.io.OutputStream output = connection.getOutputStream()) { output.write(bytes); }

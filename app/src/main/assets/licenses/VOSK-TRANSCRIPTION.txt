@@ -1,0 +1,19 @@
+Offline Portuguese transcription
+
+Vosk Android 0.3.75, Copyright Alpha Cephei Inc. and contributors.
+https://github.com/alphacep/vosk-api
+License: Apache License 2.0; see APACHE-2.0.txt.
+
+Portuguese model: vosk-model-small-pt-0.3
+https://alphacephei.com/vosk/models
+https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
+License listed by the publisher: Apache License 2.0.
+Downloaded separately when the user enables transcription.
+Archive SHA-256: 6e1ce909032e1afa7a88e68a3d628ecafff302bdf195befab308826c395e93b7
+
+Java Native Access 5.18.1, Copyright JNA contributors.
+https://github.com/java-native-access/jna
+Used under the Apache License 2.0 option; see APACHE-2.0.txt.
+
+Speech recognition runs locally. Neither audio nor transcripts are uploaded
+to a transcription service. Recognition can contain errors.

@@ -3,4 +3,5 @@
     <cache-path name="camera" path="camera/" />
     <cache-path name="shared" path="shared/" />
     <files-path name="photos" path="chat_media/" />
+    <files-path name="audio" path="chat_audio/" />
 </paths>

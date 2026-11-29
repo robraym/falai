@@ -131,6 +131,7 @@ public final class FalaiMessagingService extends FirebaseMessagingService {
         String tag = messageId != null && messageId.matches("[a-f0-9-]{36}") ? messageId : chatId;
         notification.addAction(NotificationReplyReceiver.action(this, recipient, chatId, tag));
         NotificationManagerCompat.from(this).notify(tag, 0, notification.build());
+        if ("audio".equals(message.getData().get("kind"))) NotificationAudioWorker.schedule(this, recipient, chatId, messageId);
         if (nudge) MessageSound.playNudge(this, recipient + ":" + tag); else MessageSound.play(this, recipient + ":" + tag);
         if (NotificationAvatar.refresh(senderId) && recipient.equals(Backend.uid())
                 && !getSharedPreferences("deleted_notices", MODE_PRIVATE).getBoolean(tag, false)
@@ -146,7 +147,7 @@ public final class FalaiMessagingService extends FirebaseMessagingService {
     }
     private boolean notificationStillVisible(String tag) {
         for (android.service.notification.StatusBarNotification notice : getSystemService(NotificationManager.class).getActiveNotifications())
-            if (notice.getId() == 0 && tag.equals(notice.getTag()) && !notice.getNotification().extras.getBoolean("falai_reply_status")) return true;
+            if (notice.getId() == 0 && tag.equals(notice.getTag()) && !notice.getNotification().extras.getBoolean("falai_reply_status") && !notice.getNotification().extras.getBoolean("falai_audio_attached")) return true;
         return false;
     }
 }

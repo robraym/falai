@@ -41,6 +41,9 @@ public final class ChatActivity extends FalaiActivity {
     private LinearLayout composerRow, retryRow, replyPreview;
     private LinearLayout emojiPanelHost;
     private android.widget.ImageButton emojiButton;
+    private android.widget.ImageButton sendButton;
+    private ActivityResultLauncher<String> audioPermission;
+    private AudioRecorderUi audioRecorder;
     private TextView status, title, searchSummary;
     private EditText messageSearch;
     private String messageQuery = "";
@@ -78,6 +81,10 @@ public final class ChatActivity extends FalaiActivity {
     }
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        audioPermission = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+            if (granted) toast(R.string.audio_hold_hint);
+            else if (!granted) toast(R.string.audio_permission);
+        });
         sharedHandled = state != null && state.getBoolean("sharedHandled", false);
         photoPicker = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
             if (uri != null && model != null) model.preparePhoto(uri);
@@ -94,6 +101,7 @@ public final class ChatActivity extends FalaiActivity {
         if (name == null) name = getString(R.string.app_name);
         model = new ViewModelProvider(this).get(ChatViewModel.class);
         boolean freshModel = model.chatId == null; model.init(chatId);
+        audioRecorder = new AudioRecorderUi(this, id -> model.sendAudio(id));
         if (freshModel && state != null) {
             model.draft = state.getString("draft", ""); model.pendingId = state.getString("pendingId");
             model.pendingText = state.getString("pendingText"); model.pendingKind = state.getString("pendingKind"); model.failed = model.pendingId != null;
@@ -214,9 +222,10 @@ public final class ChatActivity extends FalaiActivity {
         composer.setBackgroundColor(android.graphics.Color.TRANSPARENT); composer.setMinHeight(Ui.dp(this, 48));
         composer.setGravity(Gravity.CENTER_VERTICAL | Gravity.START); composer.setPadding(Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
         composer.setText(model.draft); inputBar.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
-        android.widget.ImageButton sendButton = Ui.icon(this, R.drawable.ic_send, R.string.send, v -> {
+        sendButton = Ui.icon(this, R.drawable.ic_send, R.string.send, v -> {
+            if (audioRecorder.recording()) { audioRecorder.click(); return; }
             model.draft = composer.getText().toString();
-            if (model.draft.trim().isEmpty()) return;
+            if (model.draft.trim().isEmpty()) { recordAudio(); return; }
             if (model.draft.trim().length() > 4000) { composer.setError(getString(R.string.message_too_long)); return; }
             presence.stopTyping(); model.sendText();
         });
@@ -224,12 +233,24 @@ public final class ChatActivity extends FalaiActivity {
         sendButton.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33000000), Ui.shape(this, R.color.action_green, 24), null));
         LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)); sendParams.leftMargin = Ui.dp(this, 4);
         composerRow.addView(sendButton, sendParams); root.addView(composerRow);
+        audioRecorder.attach(inputBar, sendButton);
+        sendButton.setOnTouchListener((view, event) -> {
+            if (!composer.getText().toString().trim().isEmpty() || !sendButton.isEnabled()) return false;
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && !audioRecorder.recording()) {
+                if (!chatReady || model.busy || model.pendingId != null) { toast(R.string.photo_wait); return true; }
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    audioPermission.launch(android.Manifest.permission.RECORD_AUDIO); return true;
+                }
+                closeEmojiPanel(); presence.stopTyping();
+            }
+            return audioRecorder.touch(event);
+        });
         emojiPanelHost = Ui.column(this); emojiPanelHost.setVisibility(View.GONE);
         root.addView(emojiPanelHost, new LinearLayout.LayoutParams(-1, -2));
         composer.setOnClickListener(view -> closeEmojiPanel());
         composer.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            public void onTextChanged(CharSequence s, int start, int before, int count) { model.draft = s.toString(); presence.changed(s.length() > 0); }
+            public void onTextChanged(CharSequence s, int start, int before, int count) { model.draft = s.toString(); presence.changed(s.length() > 0); updateComposerAction(); }
             public void afterTextChanged(android.text.Editable s) { }
         });
         model.changes.observe(this, ignored -> updateSendState());
@@ -330,7 +351,7 @@ public final class ChatActivity extends FalaiActivity {
     }
     @Override protected void onResume() { super.onResume(); visibleChat = chatId; if (presence != null) presence.resume(); if (messages != null) messages.post(this::acknowledgeVisible); }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused && messages != null) messages.post(this::acknowledgeVisible); }
-    @Override protected void onPause() { visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
+    @Override protected void onPause() { AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
     @Override protected void onStop() { if (listener != null) { listener.remove(); listener = null; } if (chatListener != null) { chatListener.remove(); chatListener = null; } super.onStop(); }
     private Query query() {
         Query query = Backend.db().collection("chats").document(chatId).collection("messages")
@@ -396,7 +417,7 @@ public final class ChatActivity extends FalaiActivity {
                     Backend.call("clearConversation", Backend.data("chatId", chatId)).addOnCompleteListener(result -> {
                         clearingChat = false;
                         if (isFinishing() || isDestroyed() || !owner.equals(Backend.uid())) return;
-                        if (result.isSuccessful()) { for (DocumentSnapshot message : loaded.values()) if ("image".equals(message.getString("kind"))) ChatMedia.delete(this, message.getString("mediaId")); toast(R.string.chat_cleared); }
+                        if (result.isSuccessful()) { for (DocumentSnapshot message : loaded.values()) { if ("image".equals(message.getString("kind"))) ChatMedia.delete(this, message.getString("mediaId")); if ("audio".equals(message.getString("kind"))) ChatAudio.delete(this, message.getString("mediaId")); } toast(R.string.chat_cleared); }
                         else Toast.makeText(this, Backend.error(this, result.getException()), Toast.LENGTH_LONG).show();
                     });
                 }).show();
@@ -411,6 +432,7 @@ public final class ChatActivity extends FalaiActivity {
         for (DocumentSnapshot doc : docs) if (!Backend.uid().equals(doc.getString("senderId")) && doc.getTimestamp("deliveredAt") == null && deliveryQueued.add(doc.getId())) delivered.add(doc.getId());
         ReceiptWorker.schedule(chatId, delivered, false);
         for (DocumentSnapshot doc : docs) {
+            if ("audio".equals(doc.getString("kind")) && (!visible(doc) || HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll")))) ChatAudio.delete(this, doc.getString("mediaId"));
             if ("image".equals(doc.getString("kind")) && (HistoryRetention.expired(doc)
                     || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))
                     || (doc.get("hiddenFor") instanceof List && ((List<?>) doc.get("hiddenFor")).contains(Backend.uid())))) {
@@ -464,7 +486,7 @@ public final class ChatActivity extends FalaiActivity {
         if (HistoryRetention.expired(doc)) return;
         boolean mine = Backend.uid().equals(doc.getString("senderId"));
         boolean deleted = Boolean.TRUE.equals(doc.getBoolean("deletedForAll"));
-        boolean nonEditable = "nudge".equals(doc.getString("kind")) || "image".equals(doc.getString("kind")) || GifCatalog.index(doc.getString("text")) >= 0;
+        boolean nonEditable = "nudge".equals(doc.getString("kind")) || "image".equals(doc.getString("kind")) || "audio".equals(doc.getString("kind")) || GifCatalog.index(doc.getString("text")) >= 0;
         if (!mine && deleted) return;
         AlertDialog.Builder menuBuilder = new AlertDialog.Builder(this);
         LinearLayout picker = Ui.row(this);
@@ -504,7 +526,8 @@ public final class ChatActivity extends FalaiActivity {
                 String scope = !deleted && selected == (nonEditable ? 0 : 1) ? "all" : "self";
                 new AlertDialog.Builder(this).setMessage(R.string.delete_message_question).setNegativeButton(R.string.cancel, null).setPositiveButton("all".equals(scope) ? R.string.delete_for_all : R.string.delete_for_me, (confirm, button) ->
                     Backend.call("deleteMessage", Backend.data("chatId", chatId, "messageId", doc.getId(), "scope", scope)).addOnCompleteListener(this, task -> {
-                        if (task.isSuccessful() && "image".equals(doc.getString("kind"))) ChatMedia.delete(this, doc.getString("mediaId"));
+                        if (task.isSuccessful() && "audio".equals(doc.getString("kind"))) ChatAudio.delete(this, doc.getString("mediaId"));
+                        else if (task.isSuccessful() && "image".equals(doc.getString("kind"))) ChatMedia.delete(this, doc.getString("mediaId"));
                         else if (!task.isSuccessful()) Toast.makeText(this, Backend.error(this, task.getException()), Toast.LENGTH_LONG).show();
                     })).show();
             }
@@ -518,13 +541,14 @@ public final class ChatActivity extends FalaiActivity {
         String content = doc.getString("text");
         int gif = GifCatalog.index(content);
         boolean photo = "image".equals(doc.getString("kind"));
-        if (!photo && gif < 0) {
+        boolean audio = "audio".equals(doc.getString("kind"));
+        if (!photo && !audio && gif < 0) {
             startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, content), getString(R.string.share_content))); return;
         }
         com.google.android.gms.tasks.Tasks.call(ContactsRepository.IO, () -> {
             java.io.File file;
-            if (photo) {
-                file = ChatMedia.file(getApplicationContext(), doc.getString("mediaId"));
+            if (photo || audio) {
+                file = audio ? ChatAudio.file(getApplicationContext(), doc.getString("mediaId")) : ChatMedia.file(getApplicationContext(), doc.getString("mediaId"));
                 if (file == null || !file.isFile()) throw new java.io.IOException("photo-unavailable");
             } else {
                 java.io.File folder = new java.io.File(getCacheDir(), "shared");
@@ -540,7 +564,7 @@ public final class ChatActivity extends FalaiActivity {
             if (!task.isSuccessful()) { toast(R.string.share_photo_download); return; }
             if (HistoryRetention.expired(doc)) return;
             android.net.Uri uri = task.getResult();
-            Intent share = new Intent(Intent.ACTION_SEND).setType(photo ? "image/jpeg" : "image/gif")
+            Intent share = new Intent(Intent.ACTION_SEND).setType(audio ? "audio/aac" : photo ? "image/jpeg" : "image/gif")
                     .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             share.setClipData(android.content.ClipData.newRawUri("media", uri));
             startActivity(Intent.createChooser(share, getString(R.string.share_content)));
@@ -665,6 +689,7 @@ public final class ChatActivity extends FalaiActivity {
         });
     }
     private void updateSendState() {
+        updateComposerAction();
         if (model.nudgeNotice != 0) { toast(model.nudgeNotice); model.nudgeNotice = 0; }
         Ui.enable(composerRow, !model.busy && model.pendingId == null); retryRow.setVisibility(model.failed ? View.VISIBLE : View.GONE);
         Ui.enable(emojiPanelHost, !model.busy && model.pendingId == null);
@@ -678,6 +703,19 @@ public final class ChatActivity extends FalaiActivity {
         if (!chatReady || model.busy || model.pendingId != null) { toast(R.string.photo_wait); return; }
         closeEmojiPanel();
         photoPicker.launch("image/*");
+    }
+    private void updateComposerAction() {
+        if (sendButton == null || composer == null) return;
+        if (audioRecorder != null && audioRecorder.recording()) return;
+        boolean empty = composer.getText().toString().trim().isEmpty();
+        sendButton.setImageResource(empty ? R.drawable.ic_microphone : R.drawable.ic_send);
+        sendButton.setContentDescription(getString(empty ? R.string.record_audio : R.string.send));
+    }
+    private void recordAudio() {
+        if (!chatReady || model.busy || model.pendingId != null) { toast(R.string.photo_wait); return; }
+        closeEmojiPanel(); presence.stopTyping();
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) audioRecorder.click();
+        else audioPermission.launch(android.Manifest.permission.RECORD_AUDIO);
     }
     private void takePhoto() {
         if (!chatReady || model.busy || model.pendingId != null) { toast(R.string.photo_wait); return; }
@@ -751,6 +789,7 @@ public final class ChatActivity extends FalaiActivity {
         emojiButton.setImageResource(R.drawable.ic_emoji); emojiButton.setContentDescription(getString(R.string.emoji));
     }
     private void leave() {
+        if (audioRecorder != null && audioRecorder.recording()) { audioRecorder.cancel(); return; }
         if (emojiPanelHost != null && emojiPanelHost.getVisibility() == View.VISIBLE) { closeEmojiPanel(); return; }
         if (messageSearch != null && messageSearch.getVisibility() == View.VISIBLE) {
             ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))

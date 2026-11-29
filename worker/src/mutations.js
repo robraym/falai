@@ -51,13 +51,14 @@ export async function changeMessage(db, user, data, editing = false) {
     if (editing) {
       if (message.data.kind === "nudge") throw new ApiError(400, "invalid-argument");
       if (message.data.kind === "image") throw new ApiError(400, "invalid-argument");
+      if (message.data.kind === "audio") throw new ApiError(400, "invalid-argument");
       if (message.data.deletedForAll) throw new ApiError(409, "already-exists");
       tx.set(path, {...message.data, text: replacement, editedAt: new Date()}, true);
       if (last) summary.lastText = replacement;
     } else if (data.scope === "self") {
       const hiddenFor = [...new Set([...(message.data.hiddenFor || []), user.uid])];
       tx.set(path, {...message.data, hiddenFor}, true);
-      if (message.data.kind === "image" && message.data.senderId !== user.uid) {
+      if (["image", "audio"].includes(message.data.kind) && message.data.senderId !== user.uid) {
         tx.delete(`chatMedia/${data.chatId}_${message.data.mediaId}`);
         tx.delete(`chatMediaExpiry/${data.chatId}_${message.data.mediaId}`);
       }
@@ -68,7 +69,7 @@ export async function changeMessage(db, user, data, editing = false) {
       if (last) { summary.lastText = ""; summary.lastDeleted = true; }
       const recipientId = chat.data.members.find(uid => uid !== user.uid);
       tx.delete(`notificationOutbox/${data.chatId}_${data.messageId}`);
-      if (message.data.kind === "image" && message.data.mediaId) {
+      if (["image", "audio"].includes(message.data.kind) && message.data.mediaId) {
         tx.delete(`chatMedia/${data.chatId}_${message.data.mediaId}`);
         tx.delete(`chatMediaExpiry/${data.chatId}_${message.data.mediaId}`);
       }

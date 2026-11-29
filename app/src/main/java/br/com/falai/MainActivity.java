@@ -566,6 +566,7 @@ public final class MainActivity extends FalaiActivity {
         compactSettingsRow(soundRow);
         messageSoundSummary = (TextView) ((LinearLayout) soundRow.getChildAt(1)).getChildAt(1);
         general.addView(soundRow);
+        Transcription.addSetting(this, general);
         LinearLayout appUpdate = Ui.optionRow(this, R.drawable.ic_settings, getString(R.string.app_update),
                 installedApkSummary(),
                 true, view -> showAppUpdate());

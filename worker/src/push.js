@@ -18,6 +18,7 @@ export async function sendPush(env, token, job, validateOnly = false) {
     : {token,
       data: {chatId: job.chatId, messageId: job.messageId, recipientId: job.recipientId,
         senderId: job.senderId || "", senderName: job.senderName || "Falaí", text: notificationPreview(job.text || ""), event: job.event || "message",
+        kind: job.kind || "message",
         ...(job.silent ? {silent: "true"} : {}),
         ...(job.replySenderId ? {replySenderId: job.replySenderId} : {}),
         ...(job.createdAt instanceof Date ? {createdAt: String(job.createdAt.getTime())} : {}),
@@ -59,6 +60,7 @@ export async function dispatchJob(db, env, path, push = sendPush) {
     }
     claimed.expiresAt = message?.data.expiresAt || null;
     claimed.text = message?.data.deletedForAll ? "" : message?.data.text || "";
+    claimed.kind = message?.data.kind || "message";
     if (message?.data.kind === "nudge") claimed.event = "nudge";
     if (message?.data.deletedForAll) claimed.event = "deleted";
     claimed.senderId = message?.data.senderId || "";

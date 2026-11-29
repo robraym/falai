@@ -105,8 +105,10 @@ export async function persistMessage(db, uid, data) {
           || (existing.data.reply?.messageId ?? null) !== replyToId) throw new ApiError(409, "already-exists");
       return false;
     }
-    const media = message.kind === "image" ? await tx.get(`chatMedia/${data.chatId}_${data.messageId}`) : null;
-    if (message.kind === "image" && (!media || media.data.senderId !== uid || media.data.expiresAt <= new Date())) throw new ApiError(404, "not-found");
+    const hasMedia = message.kind === "image" || message.kind === "audio";
+    const media = hasMedia ? await tx.get(`chatMedia/${data.chatId}_${data.messageId}`) : null;
+    if (hasMedia && (!media || media.data.senderId !== uid || (media.data.kind || "image") !== message.kind || media.data.expiresAt <= new Date())) throw new ApiError(404, "not-found");
+    if (message.kind === "audio") message.durationMs = media.data.durationMs;
     const recipientId = chat.data.members.find(member => member !== uid);
     const now = new Date();
     const settings = await tx.getAll(chat.data.members.map(member => `messageDefaults/${member}`));
@@ -137,10 +139,13 @@ export async function persistMessage(db, uid, data) {
   return {messageId: data.messageId, jobId, created};
 }
 
-export async function uploadChatMedia(db, user, chatId, messageId, bytes) {
+export async function uploadChatMedia(db, user, chatId, messageId, bytes, mime = "image/jpeg") {
   requireValue(validChat(chatId) && validMessageId(messageId) && bytes instanceof Uint8Array
     && bytes.length >= 4 && bytes.length <= 512 * 1024);
-  requireValue(validBoundedJpeg(bytes));
+  const audio = mime === "audio/aac";
+  requireValue(audio || mime === "image/jpeg");
+  const durationMs = audio ? validateAudio(bytes) : 0;
+  if (!audio) requireValue(validBoundedJpeg(bytes));
   const chat = await db.get(`chats/${chatId}`);
   if (!chat || !chat.data.members.includes(user.uid)) throw new ApiError(403, "permission-denied");
   const recipientId = chat.data.members.find(member => member !== user.uid);
@@ -150,14 +155,30 @@ export async function uploadChatMedia(db, user, chatId, messageId, bytes) {
     if (existing.data.senderId === user.uid && existing.data.chatId === chatId) return {ok: true};
     throw new ApiError(409, "already-exists");
   }
-  await dailyQuota(db, user.uid, "chatMedia", 1, 10);
+  await dailyQuota(db, user.uid, audio ? "chatAudio" : "chatMedia", 1, 10);
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
   const photo = btoa(binary);
   await db.commit([db.write(path, {chatId, messageId, senderId: user.uid, recipientId, data: photo,
-    bytes: bytes.length, createdAt: now, expiresAt: new Date(now.getTime() + 86400000)}, false),
+    bytes: bytes.length, kind: audio ? "audio" : "image", ...(audio ? {durationMs} : {}), createdAt: now, expiresAt: new Date(now.getTime() + 86400000)}, false),
     db.write(`chatMediaExpiry/${chatId}_${messageId}`, {chatId, messageId, expiresAt: new Date(now.getTime() + 86400000)}, false)]);
   return {ok: true};
+}
+// Count actual AAC-LC ADTS frames rather than trusting client duration metadata.
+export function validateAudio(bytes) {
+  const rates = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+  let offset = 0, duration = 0, frames = 0;
+  while (offset + 7 <= bytes.length) {
+    requireValue(bytes[offset] === 255 && (bytes[offset + 1] & 246) === 240);
+    const rate = rates[(bytes[offset + 2] >> 2) & 15];
+    requireValue(rate && (bytes[offset + 2] >> 6) === 1);
+    const length = ((bytes[offset + 3] & 3) << 11) | (bytes[offset + 4] << 3) | (bytes[offset + 5] >> 5);
+    requireValue(length >= ((bytes[offset + 1] & 1) ? 7 : 9) && offset + length <= bytes.length);
+    duration += 1024 * ((bytes[offset + 6] & 3) + 1) * 1000 / rate;
+    requireValue(duration <= 120500); offset += length; frames++;
+  }
+  requireValue(offset === bytes.length && frames > 0 && duration >= 300);
+  return Math.round(duration);
 }
 function validBoundedJpeg(bytes) {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) return false;
@@ -184,10 +205,13 @@ function validBoundedJpeg(bytes) {
 }
 export async function downloadChatMedia(db, user, data) {
   requireValue(validChat(data.chatId) && validMessageId(data.messageId));
-  const [chat, media] = await db.getAll([`chats/${data.chatId}`, `chatMedia/${data.chatId}_${data.messageId}`]);
+  const [chat, media, message] = await db.getAll([`chats/${data.chatId}`, `chatMedia/${data.chatId}_${data.messageId}`, `chats/${data.chatId}/messages/${data.messageId}`]);
   if (!chat || !chat.data.members.includes(user.uid)) throw new ApiError(403, "permission-denied");
   if (!media || media.data.chatId !== data.chatId || media.data.messageId !== data.messageId
       || media.data.recipientId !== user.uid || media.data.expiresAt <= new Date()) throw new ApiError(404, "not-found");
+  if (!message || message.data.deletedForAll || message.data.expired || message.data.hiddenFor?.includes(user.uid)
+      || (message.data.expiresAt && message.data.expiresAt <= new Date())
+      || (chat.data.clearedBefore?.[user.uid] && message.data.createdAt <= chat.data.clearedBefore[user.uid])) throw new ApiError(404, "not-found");
   await quota(db, user.uid, "mediaDownloads", 1, 100);
   const binary = atob(media.data.data), bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);

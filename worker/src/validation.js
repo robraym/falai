@@ -25,6 +25,10 @@ export function normalizeMessage(data) {
     requireValue(data.mediaId === data.messageId);
     return {text: "📷 Foto", kind: "image", mediaId: data.mediaId};
   }
+  if (data.kind === "audio") {
+    requireValue(data.mediaId === data.messageId);
+    return {text: "🎤 Áudio", kind: "audio", mediaId: data.mediaId};
+  }
   requireValue(typeof data.text === "string" && data.text.trim().length > 0 && data.text.trim().length <= 4000);
   return {text: data.text.trim()};
 }

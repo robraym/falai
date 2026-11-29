@@ -59,22 +59,23 @@ export default {
       if (request.method === "GET" && url.pathname === "/health") return response(await health(env, db));
       if (request.method !== "POST" || !url.pathname.startsWith("/v1/")) return response({error: "not-found"}, 404);
       const action = url.pathname.slice(4);
-      const auth = request.headers.get("Authorization") || "";
-      if (!auth.startsWith("Bearer ")) throw new ApiError(401, "unauthenticated");
-      const user = await verifyUser(auth.slice(7), env.FIREBASE_PROJECT_ID);
-      if (action === "uploadChatMedia") {
-        if (request.headers.get("Content-Type") !== "image/jpeg") throw new ApiError(400, "invalid-argument");
-        return response(await uploadChatMedia(db, user, request.headers.get("X-Chat-Id"), request.headers.get("X-Message-Id"), await readMedia(request)));
-      }
-      if (action === "downloadChatMedia") {
-        const bytes = await downloadChatMedia(db, user, await readBody(request));
-        return new Response(bytes, {headers: {"Content-Type": "image/jpeg", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}});
-      }
       const handlers = {registerProfile, discoverContacts, openChat, registerDevice, unregisterDevice, acknowledgeMessages, updateProfilePhoto, updateProfileAbout, sendNudge, getAppUpdate,
         deleteChatMedia,
         editMessage: (db, user, data) => changeMessage(db, user, data, true), deleteMessage: changeMessage,
         deleteConversation, clearConversation, archiveConversation, setMessageReaction, setDefaultTimer, setChatTimer};
-      if (!(Object.hasOwn(handlers, action) || action === "sendMessage")) return response({error: "not-found"}, 404);
+      if (!(Object.hasOwn(handlers, action) || ["sendMessage", "uploadChatMedia", "downloadChatMedia"].includes(action))) return response({error: "not-found"}, 404);
+      const auth = request.headers.get("Authorization") || "";
+      if (!auth.startsWith("Bearer ")) throw new ApiError(401, "unauthenticated");
+      const user = await verifyUser(auth.slice(7), env.FIREBASE_PROJECT_ID);
+      if (action === "uploadChatMedia") {
+        const mime = request.headers.get("Content-Type");
+        if (!["image/jpeg", "audio/aac"].includes(mime)) throw new ApiError(400, "invalid-argument");
+        return response(await uploadChatMedia(db, user, request.headers.get("X-Chat-Id"), request.headers.get("X-Message-Id"), await readMedia(request), mime));
+      }
+      if (action === "downloadChatMedia") {
+        const bytes = await downloadChatMedia(db, user, await readBody(request));
+        return new Response(bytes, {headers: {"Content-Type": "application/octet-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}});
+      }
       const data = await readBody(request);
       if (action === "sendMessage") {
         await quota(db, user.uid, "messages", 1, 600);
