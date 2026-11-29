@@ -67,7 +67,11 @@ public final class ChatViewModel extends AndroidViewModel {
         sendTask
                 .addOnCompleteListener(task -> {
                     busy = false;
-                    if (task.isSuccessful()) { if (!media && GifCatalog.index(text) < 0) draft = ""; reply = null; clearPending(false); }
+                    if (task.isSuccessful()) {
+                        if (owner.equals(Backend.uid())) SentMessageSound.play(getApplication(), chatId);
+                        if (!media && GifCatalog.index(text) < 0) draft = "";
+                        reply = null; clearPending(false);
+                    }
                     else {
                         failed = true; Exception error = task.getException();
                         sendError = media && error instanceof Backend.ApiException

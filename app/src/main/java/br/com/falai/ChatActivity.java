@@ -222,7 +222,8 @@ public final class ChatActivity extends FalaiActivity {
         composer.setBackgroundColor(android.graphics.Color.TRANSPARENT); composer.setMinHeight(Ui.dp(this, 48));
         composer.setGravity(Gravity.CENTER_VERTICAL | Gravity.START); composer.setPadding(Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
         composer.setText(model.draft); inputBar.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
-        sendButton = Ui.icon(this, R.drawable.ic_send, R.string.send, v -> {
+        sendButton = new ComposerActionButton(this);
+        sendButton.setOnClickListener(v -> {
             if (audioRecorder.recording()) { audioRecorder.click(); return; }
             model.draft = composer.getText().toString();
             if (model.draft.trim().isEmpty()) { recordAudio(); return; }
@@ -349,9 +350,9 @@ public final class ChatActivity extends FalaiActivity {
         status.setVisibility(View.VISIBLE);
         status.setText(R.string.error_chat_loading);
     }
-    @Override protected void onResume() { super.onResume(); visibleChat = chatId; if (presence != null) presence.resume(); if (messages != null) messages.post(this::acknowledgeVisible); }
+    @Override protected void onResume() { super.onResume(); visibleChat = chatId; SentMessageSound.resume(this, chatId); if (presence != null) presence.resume(); if (messages != null) messages.post(this::acknowledgeVisible); }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused && messages != null) messages.post(this::acknowledgeVisible); }
-    @Override protected void onPause() { AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
+    @Override protected void onPause() { SentMessageSound.pause(); AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
     @Override protected void onStop() { if (listener != null) { listener.remove(); listener = null; } if (chatListener != null) { chatListener.remove(); chatListener = null; } super.onStop(); }
     private Query query() {
         Query query = Backend.db().collection("chats").document(chatId).collection("messages")

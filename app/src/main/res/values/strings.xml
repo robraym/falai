@@ -143,6 +143,10 @@
     <string name="transcription_failed">Não foi possível transcrever. Toque para tentar novamente.</string>
     <string name="audio_slide_hint">← Deslize para cancelar · ↑ Travar</string>
     <string name="audio_locked_cancel">Gravando · Cancelar</string>
+    <string name="audio_recording_locked">Gravação travada. Pode soltar o botão. Toque em enviar para concluir ou em cancelar para descartar.</string>
+    <string name="audio_pause_recording">Pausar</string>
+    <string name="audio_resume_recording">Continuar</string>
+    <string name="audio_preview_error">Não foi possível ouvir a prévia. Você pode continuar a gravação ou enviar o áudio.</string>
     <string name="audio_hold_hint">Segure o microfone para gravar. Solte para enviar.</string>
     <string name="audio_cancelled">Áudio cancelado.</string>
     <string name="share_content">Compartilhar</string>
