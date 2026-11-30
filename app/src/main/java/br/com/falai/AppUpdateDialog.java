@@ -26,7 +26,13 @@ final class AppUpdateDialog extends SettingsPage {
     AppUpdateDialog(FalaiActivity activity) {
         super(activity, R.string.app_update);
         this.activity = activity;
+        TextView heading = findViewById(R.id.page_title);
+        heading.setSingleLine(true); heading.setHorizontallyScrolling(false); heading.setEllipsize(null);
+        heading.getLayoutParams().width = LinearLayout.LayoutParams.MATCH_PARENT;
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                heading, 1, 23, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
         LinearLayout root = body;
+        addUpdateNotices(root);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
@@ -67,6 +73,28 @@ final class AppUpdateDialog extends SettingsPage {
         close.setVisibility(View.GONE);
         close.setOnClickListener(view -> dismiss()); cancel.setOnClickListener(view -> dismiss());
         root.addView(actions);
+    }
+    private void addUpdateNotices(LinearLayout root) {
+        androidx.appcompat.widget.SwitchCompat updates = new androidx.appcompat.widget.SwitchCompat(activity);
+        updates.setChecked(UpdateNotice.enabled(activity)); updates.setMinHeight(Ui.dp(activity, 48));
+        updates.setThumbTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{Appearance.primary(activity), activity.getColor(R.color.text_secondary)}));
+        updates.setContentDescription(activity.getString(R.string.apk_update_notifications));
+        LinearLayout setting = Ui.optionRow(activity, R.drawable.ic_app_update, activity.getString(R.string.apk_update_notifications),
+                activity.getString(R.string.apk_update_notifications_summary), false, null);
+        setting.setMinimumHeight(Ui.dp(activity, 64));
+        setting.setPadding(0, Ui.dp(activity, 6), 0, Ui.dp(activity, 6));
+        LinearLayout labels = (LinearLayout) setting.getChildAt(1);
+        ((TextView) labels.getChildAt(0)).setTextColor(activity.getColor(R.color.text_primary));
+        ((TextView) labels.getChildAt(1)).setTextSize(12);
+        for (int i = 0; i < labels.getChildCount(); i++) {
+            TextView label = (TextView) labels.getChildAt(i);
+            label.setMaxLines(Integer.MAX_VALUE); label.setEllipsize(null);
+        }
+        setting.addView(updates, new LinearLayout.LayoutParams(-2, Ui.dp(activity, 48)));
+        updates.setOnCheckedChangeListener((button, checked) -> UpdateNotice.setEnabled(activity, checked));
+        setting.setOnClickListener(view -> updates.setChecked(!updates.isChecked()));
+        root.addView(setting);
     }
     private TextView centered(int size, boolean bold) {
         TextView text = Ui.text(activity, "", size, bold); text.setGravity(Gravity.CENTER); return text;

@@ -389,4 +389,6 @@
     <string name="pessoa_schedules_title">Agendamentos</string>
     <string name="pessoa_how_it_works">Como funciona</string>
     <string name="pessoa_schedule_details">Ver detalhes</string>
+    <string name="copy_message">Copiar</string>
+    <string name="message_copied">Mensagem copiada</string>
 </resources>

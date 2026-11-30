@@ -90,8 +90,8 @@ final class UpdateNotice {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("appUpdate", true);
         PendingIntent open = PendingIntent.getActivity(context, 1701, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         String body = context.getString(R.string.apk_update_notification_body, offer.versionName);
-        NotificationCompat.Builder notice = new NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_falai_notification)
-                .setLargeIcon(appIcon(context)).setColor(Appearance.primary(context))
+        NotificationCompat.Builder notice = new NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_app_update)
+                .setColor(Appearance.primary(context))
                 .setContentTitle(context.getString(R.string.apk_update_notification_title))
                 .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH).setDefaults(NotificationCompat.DEFAULT_ALL)
@@ -99,14 +99,6 @@ final class UpdateNotice {
                 .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_STATUS);
         notices.notify("app-update", 0, notice.build());
         prefs(context).edit().putLong("notified", offer.versionCode).apply();
-    }
-    private static android.graphics.Bitmap appIcon(Context context) {
-        android.graphics.drawable.Drawable icon = ContextCompat.getDrawable(context, R.mipmap.ic_launcher);
-        if (icon == null) return null;
-        int size = Math.min(512, Math.max(192, Math.round(96 * context.getResources().getDisplayMetrics().density)));
-        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
-        icon = icon.mutate(); icon.setBounds(0, 0, size, size); icon.draw(new android.graphics.Canvas(bitmap));
-        return bitmap;
     }
     private UpdateNotice() { }
 }

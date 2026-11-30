@@ -577,24 +577,6 @@ public final class MainActivity extends FalaiActivity {
                 installedApkSummary(),
                 true, view -> showAppUpdate());
         compactSettingsRow(appUpdate); general.addView(appUpdate);
-        androidx.appcompat.widget.SwitchCompat updates = new androidx.appcompat.widget.SwitchCompat(this);
-        updates.setChecked(UpdateNotice.enabled(this)); updates.setMinHeight(Ui.dp(this, 48));
-        updates.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                new int[]{Appearance.primary(this), getColor(R.color.text_secondary)}));
-        updates.setContentDescription(getString(R.string.apk_update_notifications));
-        LinearLayout updateNotices = Ui.optionRow(this, R.drawable.ic_app_update, getString(R.string.apk_update_notifications),
-                getString(R.string.apk_update_notifications_summary), false, null);
-        compactSettingsRow(updateNotices);
-        LinearLayout updateLabels = (LinearLayout) updateNotices.getChildAt(1);
-        for (int i = 0; i < updateLabels.getChildCount(); i++) {
-            TextView label = (TextView) updateLabels.getChildAt(i);
-            label.setMaxLines(Integer.MAX_VALUE);
-            label.setEllipsize(null);
-        }
-        updateNotices.addView(updates, new LinearLayout.LayoutParams(-2, Ui.dp(this, 48)));
-        updates.setOnCheckedChangeListener((button, checked) -> UpdateNotice.setEnabled(this, checked));
-        updateNotices.setOnClickListener(view -> updates.setChecked(!updates.isChecked()));
-        general.addView(updateNotices);
     }
     void compactSettingsRow(LinearLayout row) {
         row.setMinimumHeight(Ui.dp(this, 64));

@@ -510,20 +510,23 @@ public final class ChatActivity extends FalaiActivity {
         if (!deleted && currentReaction != null) {
             menuBuilder.setNeutralButton(R.string.remove_reaction, (menu, selected) -> saveReaction(doc, null));
         }
-        java.util.List<String> choices = new ArrayList<>();
-        if (!deleted) choices.add(getString(R.string.reply_message));
+        java.util.List<Integer> actions = new ArrayList<>();
+        if (!deleted) actions.add(R.string.reply_message);
+        if (canCopyMessage(doc)) actions.add(R.string.copy_message);
         if (mine) {
-            if (!deleted && !nonEditable) choices.add(getString(R.string.edit_message));
-            if (!deleted) choices.add(getString(R.string.delete_for_all));
-            choices.add(getString(R.string.delete_for_me));
+            if (!deleted && !nonEditable) actions.add(R.string.edit_message);
+            if (!deleted) actions.add(R.string.delete_for_all);
+            actions.add(R.string.delete_for_me);
         }
-        final int shareIndex = deleted ? -1 : choices.size();
-        if (!deleted) choices.add(getString(R.string.share_content));
-        menuBuilder.setItems(choices.toArray(new String[0]), (menu, item) -> {
-            if (item == shareIndex) { shareMessage(doc); return; }
-            if (!deleted && item == 0) { beginReply(doc); return; }
-            int selected = deleted ? item : item - 1;
-            if (!deleted && !nonEditable && selected == 0) {
+        if (!deleted) actions.add(R.string.share_content);
+        String[] choices = new String[actions.size()];
+        for (int i = 0; i < choices.length; i++) choices[i] = getString(actions.get(i));
+        menuBuilder.setItems(choices, (menu, item) -> {
+            int action = actions.get(item);
+            if (action == R.string.copy_message) { copyMessage(doc); return; }
+            if (action == R.string.share_content) { shareMessage(doc); return; }
+            if (action == R.string.reply_message) { beginReply(doc); return; }
+            if (action == R.string.edit_message) {
                 EditText field = Ui.input(this, R.string.message_hint); field.setSingleLine(false); field.setText(doc.getString("text"));
                 AlertDialog edit = new AlertDialog.Builder(this).setTitle(R.string.edit_message).setView(field).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.save, null).create();
                 edit.setOnShowListener(ignored -> edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
@@ -533,7 +536,7 @@ public final class ChatActivity extends FalaiActivity {
                     });
                 })); edit.show();
             } else {
-                String scope = !deleted && selected == (nonEditable ? 0 : 1) ? "all" : "self";
+                String scope = action == R.string.delete_for_all ? "all" : "self";
                 new AlertDialog.Builder(this).setMessage(R.string.delete_message_question).setNegativeButton(R.string.cancel, null).setPositiveButton("all".equals(scope) ? R.string.delete_for_all : R.string.delete_for_me, (confirm, button) ->
                     Backend.call("deleteMessage", Backend.data("chatId", chatId, "messageId", doc.getId(), "scope", scope)).addOnCompleteListener(this, task -> {
                         if (task.isSuccessful() && "audio".equals(doc.getString("kind"))) ChatAudio.delete(this, doc.getString("mediaId"));
@@ -545,6 +548,21 @@ public final class ChatActivity extends FalaiActivity {
         AlertDialog dialog = menuBuilder.create();
         if (!deleted) populateReactionPicker(picker, doc, currentReaction, dialog);
         dialog.show();
+    }
+    private boolean canCopyMessage(DocumentSnapshot doc) {
+        if (HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))) return false;
+        String kind = doc.getString("kind"), content = doc.getString("text");
+        return (kind == null || kind.isEmpty() || "message".equals(kind))
+                && content != null && !content.trim().isEmpty() && GifCatalog.index(content) < 0;
+    }
+    private void copyMessage(DocumentSnapshot selected) {
+        DocumentSnapshot current = loaded.get(selected.getId());
+        if (current == null || !canCopyMessage(current)) return;
+        android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+        if (clipboard == null) return;
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.app_name), current.getString("text")));
+        // Android 13+ already confirms a clipboard copy with its system overlay.
+        if (android.os.Build.VERSION.SDK_INT < 33) toast(R.string.message_copied);
     }
     private void shareMessage(DocumentSnapshot doc) {
         if (HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))) return;
