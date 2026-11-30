@@ -167,7 +167,16 @@ public final class ChatActivity extends FalaiActivity {
         });
         searchSummary = Ui.text(this, "", 12, false); searchSummary.setVisibility(View.GONE); root.addView(searchSummary);
         older = Ui.button(this, R.string.older_messages, v -> loadOlder()); older.setVisibility(View.GONE); root.addView(older);
-        messages = new RecyclerView(this); layoutManager = new LinearLayoutManager(this); layoutManager.setStackFromEnd(true);
+        messages = new RecyclerView(this) {
+            @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+                int save = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), getHeight());
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(save);
+            }
+        };
+        messages.setClipChildren(true); messages.setClipToPadding(true);
+        layoutManager = new LinearLayoutManager(this); layoutManager.setStackFromEnd(true);
         messages.setLayoutManager(layoutManager); adapter = new MessageAdapter(Backend.uid(), this::messageActions,
                 loaded::get, () -> name, this::jumpToMessage, this::openPhoto); messages.setAdapter(adapter);
         messages.addOnItemTouchListener(new SwipeToReply(messages, adapter, this::canReply, this::beginReply));
