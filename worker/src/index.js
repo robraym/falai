@@ -1,4 +1,4 @@
-import {ApiError, requireValue} from "./validation.js";
+import {ApiError, requireValue, chatId} from "./validation.js";
 import {verifyUser, serviceAccount} from "./google.js";
 import {Firestore} from "./firestore.js";
 import {registerProfile, discoverContacts, openChat, persistMessage, quota, registerDevice, unregisterDevice, acknowledgeMessages, updateProfilePhoto, updateProfileAbout, sendNudge, uploadChatMedia, downloadChatMedia, deleteChatMedia} from "./service.js";
@@ -7,6 +7,8 @@ import {changeMessage, deleteConversation, clearConversation, setMessageReaction
 import {setDefaultTimer, setChatTimer, expireMessages} from "./timers.js";
 import {archiveConversation} from "./archives.js";
 import {receiveRelease, getAppUpdate, drainRelease} from "./releases.js";
+import {PESSOA_UID, pessoaAccount, getPessoaSettings, getPessoaRecipients, setPessoaPhoto, savePessoaSchedule, deletePessoaSchedule, drainPessoa} from "./pessoa.js";
+import {getPessoaAiSettings, setPessoaAi, queuePessoaReply, processPessoaReply, drainPessoaReplies} from "./pessoa-ai.js";
 
 const VERSION = "falai-worker-1";
 let lastHealth;
@@ -60,7 +62,9 @@ export default {
       if (request.method !== "POST" || !url.pathname.startsWith("/v1/")) return response({error: "not-found"}, 404);
       const action = url.pathname.slice(4);
       const handlers = {registerProfile, discoverContacts, openChat, registerDevice, unregisterDevice, acknowledgeMessages, updateProfilePhoto, updateProfileAbout, sendNudge, getAppUpdate,
-        deleteChatMedia,
+        deleteChatMedia, getPessoaSettings: async (db, user) => ({...await getPessoaSettings(db, user), ...await getPessoaAiSettings(db, user)}),
+        getPessoaAiUsage: async (db, user) => { await pessoaAccount(db, user); return getPessoaAiSettings(db, user); },
+        getPessoaRecipients, setPessoaPhoto, savePessoaSchedule, deletePessoaSchedule, setPessoaAi,
         editMessage: (db, user, data) => changeMessage(db, user, data, true), deleteMessage: changeMessage,
         deleteConversation, clearConversation, archiveConversation, setMessageReaction, setDefaultTimer, setChatTimer};
       if (!(Object.hasOwn(handlers, action) || ["sendMessage", "uploadChatMedia", "downloadChatMedia"].includes(action))) return response({error: "not-found"}, 404);
@@ -81,7 +85,11 @@ export default {
         await quota(db, user.uid, "messages", 1, 600);
         const result = await persistMessage(db, user.uid, data);
         // Retry can also nudge an existing pending job; no message or outbox is recreated.
-        context.waitUntil(dispatchJob(db, env, "notificationOutbox/" + result.jobId).catch(() => console.warn("push_pending")));
+        const pessoaChat = data.chatId === await chatId(user.uid, PESSOA_UID);
+        if (!pessoaChat) context.waitUntil(dispatchJob(db, env, "notificationOutbox/" + result.jobId).catch(() => console.warn("push_pending")));
+        // Queue durably before replying to the client; a generation failure never rejects the sent message.
+        const pessoaJob = await queuePessoaReply(db, user, data).catch(() => { console.warn("pessoa_ai_queue_pending"); return null; });
+        if (pessoaJob) context.waitUntil(processPessoaReply(db, env, pessoaJob).catch(() => console.warn("pessoa_ai_reply_pending")));
         return response({messageId: result.messageId});
       }
       const result = await handlers[action](db, user, data);
@@ -94,6 +102,8 @@ export default {
   async scheduled(controller, env, context) {
     context.waitUntil((async () => {
       const db = new Firestore(env);
+      if (await drainPessoaReplies(db, env).catch(() => { console.warn("pessoa_ai_drain_pending"); return false; })) return;
+      await drainPessoa(db).catch(() => console.warn("pessoa_schedule_pending"));
       await drainOutbox(db, env).catch(() => console.warn("outbox_retry_failed"));
       await expireMessages(db).catch(() => console.warn("message_expiry_failed"));
       await drainRelease(db, env).catch(() => console.warn("release_push_pending"));

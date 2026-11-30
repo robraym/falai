@@ -47,4 +47,12 @@ test("message push wakes the Android sound handler without an automatic system n
   assert.equal(payload.message.data.event, "nudge");
   assert.equal(payload.message.data.expiresAt, String(createdAt.getTime() + 60000));
   assert.ok(parseInt(payload.message.android.ttl) > 0 && parseInt(payload.message.android.ttl) <= 60);
+  await sendPush(env, "admin-device", {...job, chatId: "", messageId: "", recipientId: "admin", event: "pessoa-limit",
+    noticeId: "pessoa-limit_2026-11-30_reader", limitedName: "Leitor", limitScope: "user", limitCount: 20, expiresAt: messageExpiry});
+  assert.equal(payload.message.data.event, "pessoa-limit");
+  assert.equal(payload.message.data.noticeId, "pessoa-limit_2026-11-30_reader");
+  assert.equal(payload.message.data.limitedName, "Leitor");
+  assert.equal(payload.message.data.limitCount, "20");
+  assert.equal(payload.message.data.recipientId, "admin");
+  assert.equal(payload.message.notification, undefined);
 });

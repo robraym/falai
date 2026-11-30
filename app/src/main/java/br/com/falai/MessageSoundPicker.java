@@ -71,17 +71,37 @@ final class MessageSoundPicker implements DefaultLifecycleObserver {
         bar.addView(speaker, new LinearLayout.LayoutParams(dp(48), dp(48)));
         SeekBar slider = new SeekBar(activity); slider.setMax(100); slider.setProgress(Math.round(volume * 100)); slider.setContentDescription(activity.getString(R.string.sound_preview_volume));
         slider.setProgressTintList(android.content.res.ColorStateList.valueOf(Appearance.primary(activity))); slider.setThumbTintList(android.content.res.ColorStateList.valueOf(Appearance.primary(activity)));
+        final float[] touchStartX = new float[1];
+        final boolean[] moved = new boolean[1];
+        final int touchSlop = android.view.ViewConfiguration.get(activity).getScaledTouchSlop();
+        slider.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    touchStartX[0] = event.getX(); moved[0] = false;
+                    break;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (Math.abs(event.getX() - touchStartX[0]) > touchSlop) moved[0] = true;
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    moved[0] = false;
+                    break;
+            }
+            return false;
+        });
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar seek, int progress, boolean fromUser) {
+                if (!fromUser || progress == Math.round(volume * 100)) return;
                 volume = progress / 100f;
-                if (fromUser) MessageSounds.saveVolume(activity, progress);
-                if (fromUser && (preview == null || !previewKey.equals(MessageSounds.selected(activity)))) {
+                MessageSounds.saveVolume(activity, progress);
+                if (!moved[0]) return;
+                if (preview == null || !previewKey.equals(MessageSounds.selected(activity))) {
                     play(MessageSounds.selected(activity)); return;
                 }
                 if (preview != null) { float level = volume * ("icq_soft".equals(previewKey) ? .55f : 1f); preview.setVolume(level, level); }
             }
             public void onStartTrackingTouch(SeekBar seek) { }
-            public void onStopTrackingTouch(SeekBar seek) { play(MessageSounds.selected(activity)); }
+            public void onStopTrackingTouch(SeekBar seek) { }
         }); bar.addView(slider, new LinearLayout.LayoutParams(0, -2, 1));
         volumeCard.addView(bar); content.addView(volumeCard);
         next.setOnDismissListener(ignored -> { stopPreview(); if (dialog == next) dialog = null; });

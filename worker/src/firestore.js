@@ -57,6 +57,10 @@ export class Firestore {
     const mapped = new Map(docs.filter(item => item.found).map(item => { const doc = document(item.found); return [doc.path, doc]; }));
     return paths.map(p => mapped.get(p) || null);
   }
+  async list(collection, pageToken = "") {
+    const data = await this.request(`/${collection}?pageSize=100${pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : ""}`, undefined, "GET");
+    return {documents: (data?.documents || []).map(document), nextPageToken: data?.nextPageToken || ""};
+  }
   write(path, data, exists) {
     return {update: {name: this.root + "/" + path, fields: fields(data)},
       ...(exists === undefined ? {} : {currentDocument: {exists}})};

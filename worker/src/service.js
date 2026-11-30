@@ -90,7 +90,7 @@ export async function openChat(db, user, data) {
   });
   return {chatId: id};
 }
-export async function persistMessage(db, uid, data) {
+export async function persistMessage(db, uid, data, beforeCreate) {
   const message = normalizeMessage(data);
   const replyToId = data.replyToId ?? null;
   requireValue(replyToId === null || (validMessageId(replyToId) && replyToId !== data.messageId));
@@ -105,6 +105,8 @@ export async function persistMessage(db, uid, data) {
           || (existing.data.reply?.messageId ?? null) !== replyToId) throw new ApiError(409, "already-exists");
       return false;
     }
+    // Internal server guard; callers on the public API cannot supply this callback.
+    if (beforeCreate) await beforeCreate(tx, chat.data);
     const hasMedia = message.kind === "image" || message.kind === "audio";
     const media = hasMedia ? await tx.get(`chatMedia/${data.chatId}_${data.messageId}`) : null;
     if (hasMedia && (!media || media.data.senderId !== uid || (media.data.kind || "image") !== message.kind || media.data.expiresAt <= new Date())) throw new ApiError(404, "not-found");

@@ -7,6 +7,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "keep_vars": true,
+  "ai": {"binding": "AI"},
   "vars": {"FIREBASE_PROJECT_ID": "falai-4d04c"},
   "triggers": {"crons": ["* * * * *"]},
   "observability": {"enabled": false}

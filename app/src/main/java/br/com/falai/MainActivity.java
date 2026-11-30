@@ -84,6 +84,7 @@ public final class MainActivity extends FalaiActivity {
         if (granted) Backend.registerDevice();
     });
     private final MessageSoundPicker messageSounds = new MessageSoundPicker(this);
+    private final PessoaController pessoa = new PessoaController(this);
     private AppUpdateController appUpdates;
 
     @Override protected void onCreate(Bundle state) {
@@ -567,6 +568,11 @@ public final class MainActivity extends FalaiActivity {
         messageSoundSummary = (TextView) ((LinearLayout) soundRow.getChildAt(1)).getChildAt(1);
         general.addView(soundRow);
         Transcription.addSetting(this, general);
+        if (PessoaController.allowed()) {
+            LinearLayout schedule = Ui.optionRow(this, R.drawable.ic_history_duration, getString(R.string.pessoa_title),
+                    getString(R.string.pessoa_settings_summary), true, view -> pessoa.show());
+            compactSettingsRow(schedule); general.addView(schedule);
+        }
         LinearLayout appUpdate = Ui.optionRow(this, R.drawable.ic_settings, getString(R.string.app_update),
                 installedApkSummary(),
                 true, view -> showAppUpdate());
@@ -744,6 +750,13 @@ public final class MainActivity extends FalaiActivity {
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); if (profileLoaded) openNotificationIntent(intent); }
     private void openNotificationIntent(Intent intent) {
+        if (intent.getBooleanExtra("pessoaAdmin", false)) {
+            intent.removeExtra("pessoaAdmin");
+            if (PessoaController.allowed() && Backend.uid().equals(intent.getStringExtra("recipientId"))) {
+                showHome(2); pessoa.show();
+            }
+            return;
+        }
         if (intent.getBooleanExtra("appUpdate", false)) {
             intent.removeExtra("appUpdate"); showHome(2); showAppUpdate(); return;
         }

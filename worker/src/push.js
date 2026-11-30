@@ -1,6 +1,7 @@
 import {googleAccessToken, httpFetch} from "./google.js";
 import {ApiError} from "./validation.js";
 import {shouldNotifyArchived} from "./archives.js";
+import {PESSOA_ADMIN_EMAIL} from "./pessoa.js";
 
 export function notificationPreview(text) {
   let result = "", size = 0;
@@ -19,6 +20,8 @@ export async function sendPush(env, token, job, validateOnly = false) {
       data: {chatId: job.chatId, messageId: job.messageId, recipientId: job.recipientId,
         senderId: job.senderId || "", senderName: job.senderName || "Falaí", text: notificationPreview(job.text || ""), event: job.event || "message",
         kind: job.kind || "message",
+        ...(job.event === "pessoa-limit" ? {noticeId: job.noticeId, limitedName: job.limitedName,
+          limitScope: job.limitScope, limitCount: String(job.limitCount)} : {}),
         ...(job.silent ? {silent: "true"} : {}),
         ...(job.replySenderId ? {replySenderId: job.replySenderId} : {}),
         ...(job.createdAt instanceof Date ? {createdAt: String(job.createdAt.getTime())} : {}),
@@ -52,6 +55,12 @@ export async function dispatchJob(db, env, path, push = sendPush) {
   const acknowledged = new Set(claimed.sentDeviceIds);
   let remaining = false;
   try {
+    if (claimed.event === "pessoa-limit") {
+      const [account, admin] = await db.getAll(["pessoaAdmin/account", `users/${claimed.recipientId}`]);
+      if (account?.data.uid !== claimed.recipientId || admin?.data.email !== PESSOA_ADMIN_EMAIL) {
+        await db.commit([db.remove(path)]); return;
+      }
+    } else {
     const chat = await db.get(`chats/${claimed.chatId}`);
     const message = await db.get(`chats/${claimed.chatId}/messages/${claimed.messageId}`);
     if (claimed.event !== "deleted" && message?.data.expiresAt instanceof Date && message.data.expiresAt <= new Date()) {
@@ -68,6 +77,7 @@ export async function dispatchJob(db, env, path, push = sendPush) {
     claimed.replySenderId = message?.data.reply?.senderId || "";
     const sender = claimed.senderId ? await db.get(`users/${claimed.senderId}`) : null;
     claimed.senderName = sender?.data.name || chat?.data.names?.[claimed.senderId] || "Falaí";
+    }
     // Collection is indexed by uid; fixed limit bounds reads and Worker subrequests.
     const devices = await db.query("devices", [["uid", "EQUAL", claimed.recipientId]], undefined, 100);
     const pending = devices.filter(device => !acknowledged.has(device.path));
