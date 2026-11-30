@@ -9,6 +9,7 @@ import {archiveConversation} from "./archives.js";
 import {receiveRelease, getAppUpdate, drainRelease} from "./releases.js";
 import {PESSOA_UID, pessoaAccount, getPessoaSettings, getPessoaRecipients, setPessoaPhoto, savePessoaSchedule, deletePessoaSchedule, drainPessoa} from "./pessoa.js";
 import {getPessoaAiSettings, setPessoaAi, queuePessoaReply, processPessoaReply, drainPessoaReplies} from "./pessoa-ai.js";
+import {getPessoaAboutSettings, setPessoaAbout, syncPessoaAbout} from "./pessoa-about.js";
 
 const VERSION = "falai-worker-1";
 let lastHealth;
@@ -62,9 +63,9 @@ export default {
       if (request.method !== "POST" || !url.pathname.startsWith("/v1/")) return response({error: "not-found"}, 404);
       const action = url.pathname.slice(4);
       const handlers = {registerProfile, discoverContacts, openChat, registerDevice, unregisterDevice, acknowledgeMessages, updateProfilePhoto, updateProfileAbout, sendNudge, getAppUpdate,
-        deleteChatMedia, getPessoaSettings: async (db, user) => ({...await getPessoaSettings(db, user), ...await getPessoaAiSettings(db, user)}),
+        deleteChatMedia, getPessoaSettings: async (db, user) => ({...await getPessoaSettings(db, user), ...await getPessoaAiSettings(db, user), ...await getPessoaAboutSettings(db)}),
         getPessoaAiUsage: async (db, user) => { await pessoaAccount(db, user); return getPessoaAiSettings(db, user); },
-        getPessoaRecipients, setPessoaPhoto, savePessoaSchedule, deletePessoaSchedule, setPessoaAi,
+        getPessoaRecipients, setPessoaPhoto, savePessoaSchedule, deletePessoaSchedule, setPessoaAi, setPessoaAbout,
         editMessage: (db, user, data) => changeMessage(db, user, data, true), deleteMessage: changeMessage,
         deleteConversation, clearConversation, archiveConversation, setMessageReaction, setDefaultTimer, setChatTimer};
       if (!(Object.hasOwn(handlers, action) || ["sendMessage", "uploadChatMedia", "downloadChatMedia"].includes(action))) return response({error: "not-found"}, 404);
@@ -103,6 +104,7 @@ export default {
     context.waitUntil((async () => {
       const db = new Firestore(env);
       if (await drainPessoaReplies(db, env).catch(() => { console.warn("pessoa_ai_drain_pending"); return false; })) return;
+      await syncPessoaAbout(db).catch(() => console.warn("pessoa_about_pending"));
       await drainPessoa(db).catch(() => console.warn("pessoa_schedule_pending"));
       await drainOutbox(db, env).catch(() => console.warn("outbox_retry_failed"));
       await expireMessages(db).catch(() => console.warn("message_expiry_failed"));

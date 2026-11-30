@@ -391,4 +391,8 @@
     <string name="pessoa_schedule_details">Ver detalhes</string>
     <string name="copy_message">Copiar</string>
     <string name="message_copied">Mensagem copiada</string>
+    <string name="pessoa_about_automatic">Frase automática diária</string>
+    <string name="pessoa_about_daily">Uma frase de Fernando Pessoa por dia, pelo horário de Brasília. Desative para escrever um recado manual.</string>
+    <string name="pessoa_about_hint">Escreva o recado do Fernando Pessoa</string>
+    <string name="pessoa_about_invalid">Escreva um recado de até 139 caracteres.</string>
 </resources>

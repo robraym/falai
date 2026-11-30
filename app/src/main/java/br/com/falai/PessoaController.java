@@ -16,6 +16,7 @@ import java.util.*;
 
 /** Private administration surface. Every operation is also authorized by the Worker. */
 final class PessoaController implements DefaultLifecycleObserver {
+    static final String PROFILE_UID = "falai_system_fernando_pessoa";
     private static final String ADMIN = "robson.raymundo@gmail.com";
     private static final TimeZone ZONE = TimeZone.getTimeZone("America/Sao_Paulo");
     private final MainActivity activity;
@@ -99,6 +100,9 @@ final class PessoaController implements DefaultLifecycleObserver {
         edit.setTextColor(Appearance.primary(activity)); edit.setPadding(0, dp(10), 0, dp(10));
         edit.setFocusable(true); edit.setOnClickListener(v -> photoActions()); name.addView(edit);
         identity.addView(name, new LinearLayout.LayoutParams(0, -2, 1)); body.addView(identity);
+        String about = text(settings, "about");
+        body.addView(option(R.drawable.ic_edit, activity.getString(R.string.profile_about),
+                about.isEmpty() ? activity.getString(R.string.about_empty) : about, v -> editAbout()));
         androidx.appcompat.widget.SwitchCompat ai = new androidx.appcompat.widget.SwitchCompat(activity);
         ai.setText(R.string.pessoa_ai_title); ai.setTextColor(activity.getColor(R.color.text_primary));
         ai.setTextSize(16); ai.setPadding(0, dp(16), 0, dp(8)); ai.setMinHeight(dp(56));
@@ -240,6 +244,36 @@ final class PessoaController implements DefaultLifecycleObserver {
                             .setPositiveButton(R.string.remove_photo, (confirmation, button) -> mutate("setPessoaPhoto", Backend.data("photo", null), null)).show();
                 }).setNegativeButton(R.string.cancel, null).show();
     }
+    private void editAbout() {
+        if (!current() || busy) return;
+        LinearLayout form = Ui.column(activity); form.setPadding(dp(20), dp(8), dp(20), dp(8));
+        androidx.appcompat.widget.SwitchCompat automatic = new androidx.appcompat.widget.SwitchCompat(activity);
+        automatic.setText(R.string.pessoa_about_automatic); automatic.setTextSize(15); automatic.setMinHeight(dp(48));
+        automatic.setChecked(!Boolean.FALSE.equals(settings.get("aboutAutomatic"))); form.addView(automatic);
+        TextView explanation = Ui.text(activity, activity.getString(R.string.pessoa_about_daily), 12, false);
+        explanation.setPadding(0, 0, 0, dp(12)); form.addView(explanation);
+        EditText field = Ui.input(activity, R.string.pessoa_about_hint);
+        field.setSingleLine(false); field.setMaxLines(3); field.setText(text(settings, "about"));
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(139)}); form.addView(field);
+        TextView count = Ui.text(activity, activity.getString(R.string.about_count, field.length()), 12, false);
+        count.setGravity(Gravity.END); form.addView(count);
+        field.setEnabled(!automatic.isChecked()); count.setVisibility(automatic.isChecked() ? View.GONE : View.VISIBLE);
+        automatic.setOnCheckedChangeListener((button, checked) -> {
+            field.setEnabled(!checked); count.setVisibility(checked ? View.GONE : View.VISIBLE);
+        });
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int length, int after) { }
+            public void onTextChanged(CharSequence s, int start, int before, int length) { count.setText(activity.getString(R.string.about_count, s.length())); }
+            public void afterTextChanged(android.text.Editable value) { }
+        });
+        AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(R.string.edit_about).setView(form)
+                .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.save, null).create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            Map<String, Object> input = Backend.data("automatic", automatic.isChecked());
+            if (!automatic.isChecked()) input.put("text", field.getText().toString());
+            mutate("setPessoaAbout", input, dialog);
+        })); dialog.show();
+    }
     private void editSchedule(Map<String, Object> existing) {
         if (!current() || busy) return;
         List<Map<String, Object>> recipients = list(settings, "recipients");
@@ -310,7 +344,13 @@ final class PessoaController implements DefaultLifecycleObserver {
                 if ("setPessoaPhoto".equals(action)) AvatarView.invalidatePhoto(botUid);
                 load();
             } else {
-                error(task.getException());
+                if ("setPessoaAbout".equals(action)) {
+                    Exception failure = task.getException();
+                    String message = failure instanceof Backend.ApiException && "invalid-argument".equals(((Backend.ApiException) failure).code)
+                            ? activity.getString(R.string.pessoa_about_invalid) : Backend.error(activity, failure);
+                    Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                }
+                else error(task.getException());
                 if ("setPessoaAi".equals(action)) load();
             }
         });
