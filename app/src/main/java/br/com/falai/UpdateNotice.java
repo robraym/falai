@@ -18,7 +18,7 @@ import java.util.Map;
 
 final class UpdateNotice {
     static final String TOPIC = "falai-updates-v1";
-    private static final String CHANNEL = "app_updates_v1";
+    private static final String CHANNEL = "app_updates_v2";
     private static SharedPreferences prefs(Context context) { return context.getSharedPreferences("update_notices", Context.MODE_PRIVATE); }
     static boolean enabled(Context context) { return prefs(context).getBoolean("enabled", false); }
     static synchronized void setEnabled(Context context, boolean enabled) {
@@ -76,18 +76,37 @@ final class UpdateNotice {
         NotificationManagerCompat notices = NotificationManagerCompat.from(context); if (!notices.areNotificationsEnabled()) return;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = context.getSystemService(NotificationManager.class);
-            manager.createNotificationChannel(new NotificationChannel(CHANNEL, context.getString(R.string.app_update), NotificationManager.IMPORTANCE_DEFAULT));
+            NotificationChannel previous = manager.getNotificationChannel("app_updates_v1");
+            int importance = NotificationManager.IMPORTANCE_HIGH;
+            if (previous != null && (previous.getImportance() < NotificationManager.IMPORTANCE_DEFAULT
+                    || (Build.VERSION.SDK_INT >= 29 && previous.hasUserSetImportance()))) importance = previous.getImportance();
+            NotificationChannel channel = new NotificationChannel(CHANNEL, context.getString(R.string.app_update), importance);
+            channel.enableVibration(previous == null || previous.shouldVibrate());
+            if (previous != null) channel.setSound(previous.getSound(), previous.getAudioAttributes());
+            manager.createNotificationChannel(channel);
             if (manager.getNotificationChannel(CHANNEL).getImportance() == NotificationManager.IMPORTANCE_NONE) return;
         }
         Intent intent = new Intent(context, MainActivity.class).setAction("br.com.falai.APP_UPDATE")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("appUpdate", true);
         PendingIntent open = PendingIntent.getActivity(context, 1701, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        NotificationCompat.Builder notice = new NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_app_update)
+        String body = context.getString(R.string.apk_update_notification_body, offer.versionName);
+        NotificationCompat.Builder notice = new NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_falai_notification)
+                .setLargeIcon(appIcon(context)).setColor(Appearance.primary(context))
                 .setContentTitle(context.getString(R.string.apk_update_notification_title))
-                .setContentText(context.getString(R.string.apk_update_notification_body, offer.versionName))
+                .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH).setDefaults(NotificationCompat.DEFAULT_ALL)
+                .addAction(R.drawable.ic_app_update, context.getString(R.string.apk_update_now), open)
                 .setContentIntent(open).setAutoCancel(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_STATUS);
         notices.notify("app-update", 0, notice.build());
         prefs(context).edit().putLong("notified", offer.versionCode).apply();
+    }
+    private static android.graphics.Bitmap appIcon(Context context) {
+        android.graphics.drawable.Drawable icon = ContextCompat.getDrawable(context, R.mipmap.ic_launcher);
+        if (icon == null) return null;
+        int size = Math.min(512, Math.max(192, Math.round(96 * context.getResources().getDisplayMetrics().density)));
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+        icon = icon.mutate(); icon.setBounds(0, 0, size, size); icon.draw(new android.graphics.Canvas(bitmap));
+        return bitmap;
     }
     private UpdateNotice() { }
 }

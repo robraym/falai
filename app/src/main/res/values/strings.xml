@@ -281,10 +281,11 @@
     <string name="apk_build_date">Gerado em %1$s</string>
     <string name="apk_version_with_build_date">%1$s (gerada em %2$s)</string>
     <string name="check_apk_update">Verificar atualização</string>
-    <string name="apk_update_notification_title">Nova versão disponível</string>
+    <string name="apk_update_notification_title">Atualize o Falaí</string>
     <string name="apk_update_notifications">Avisos de atualização</string>
     <string name="apk_update_notifications_summary">Receber uma notificação quando houver uma nova versão.</string>
-    <string name="apk_update_notification_body">Falaí %1$s disponível. Toque para atualizar.</string>
+    <string name="apk_update_notification_body">Uma nova versão do Falaí (%1$s) está disponível. Toque para baixar e instalar.</string>
+    <string name="apk_update_now">Atualizar agora</string>
     <string name="apk_update_download">Baixar atualização</string>
     <string name="checking_apk_update">Verificando atualizações…</string>
     <string name="apk_update_check_failed">Não foi possível verificar a atualização. Tente novamente.</string>

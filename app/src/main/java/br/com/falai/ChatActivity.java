@@ -55,6 +55,7 @@ public final class ChatActivity extends FalaiActivity {
     private RecyclerView messages;
     private LinearLayoutManager layoutManager;
     private MessageAdapter adapter;
+    private ChatScrollController messageScroll;
     private ActivityResultLauncher<String> photoPicker;
     private ActivityResultLauncher<android.net.Uri> cameraCapture;
     private ActivityResultLauncher<String> cameraPermission;
@@ -179,11 +180,10 @@ public final class ChatActivity extends FalaiActivity {
         layoutManager = new LinearLayoutManager(this); layoutManager.setStackFromEnd(true);
         messages.setLayoutManager(layoutManager); adapter = new MessageAdapter(Backend.uid(), this::messageActions,
                 loaded::get, () -> name, this::jumpToMessage, this::openPhoto); messages.setAdapter(adapter);
+        messageScroll = new ChatScrollController(messages, layoutManager);
         messages.addOnItemTouchListener(new SwipeToReply(messages, adapter, this::canReply, this::beginReply));
         retentionNotice = new RetentionNoticeController(this, notices -> {
-            boolean bottom = layoutManager.findLastVisibleItemPosition() >= adapter.getItemCount() - 3;
             adapter.setNotices(notices);
-            if (bottom) messages.post(() -> { if (adapter.getItemCount() > 0) messages.scrollToPosition(adapter.getItemCount() - 1); });
             messages.post(this::acknowledgeVisible);
         }, this::chooseChatTimer);
         messages.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -347,9 +347,7 @@ public final class ChatActivity extends FalaiActivity {
         listener = history.addSnapshotListener(this, (snapshot, error) -> {
             if (error != null) { showLoadError("Message history", error); return; }
             if (snapshot == null) return;
-            boolean bottom = loaded.isEmpty() || layoutManager.findLastVisibleItemPosition() >= adapter.getItemCount() - 3;
             merge(snapshot.getDocuments());
-            if (bottom && adapter.getItemCount() > 0) messages.scrollToPosition(adapter.getItemCount() - 1);
             older.setVisibility(!historyExhausted && (snapshot.size() >= 50 || loaded.size() > 50) ? View.VISIBLE : View.GONE);
             if (!model.busy && !model.failed) { status.setText(R.string.new_conversation); status.setVisibility(loaded.isEmpty() ? View.VISIBLE : View.GONE); }
         });
@@ -359,7 +357,7 @@ public final class ChatActivity extends FalaiActivity {
         status.setVisibility(View.VISIBLE);
         status.setText(R.string.error_chat_loading);
     }
-    @Override protected void onResume() { super.onResume(); visibleChat = chatId; SentMessageSound.resume(this, chatId); if (presence != null) presence.resume(); if (messages != null) messages.post(this::acknowledgeVisible); }
+    @Override protected void onResume() { super.onResume(); visibleChat = chatId; SentMessageSound.resume(this, chatId); if (presence != null) presence.resume(); if (messageScroll != null) messageScroll.requestAlignment(); if (messages != null) messages.post(this::acknowledgeVisible); }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused && messages != null) messages.post(this::acknowledgeVisible); }
     @Override protected void onPause() { SentMessageSound.pause(); AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
     @Override protected void onStop() { if (listener != null) { listener.remove(); listener = null; } if (chatListener != null) { chatListener.remove(); chatListener = null; } super.onStop(); }
@@ -463,6 +461,7 @@ public final class ChatActivity extends FalaiActivity {
     private void renderMessages() {
         List<DocumentSnapshot> result = new ArrayList<>(loaded.values());
         String needle = searchable(messageQuery.trim());
+        messageScroll.search(!needle.isEmpty());
         result.removeIf(doc -> HistoryRetention.expired(doc) || (!needle.isEmpty() && (Boolean.TRUE.equals(doc.getBoolean("deletedForAll")) || !searchable(doc.getString("text")).contains(needle))));
         result.sort(Comparator.comparing((DocumentSnapshot doc) -> doc.getTimestamp("createdAt")).thenComparing(DocumentSnapshot::getId));
         adapter.submit(result, needle.isEmpty()); searchSummary.setVisibility(needle.isEmpty() ? View.GONE : View.VISIBLE);
@@ -473,6 +472,7 @@ public final class ChatActivity extends FalaiActivity {
         return java.text.Normalizer.normalize(text == null ? "" : text, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(java.util.Locale.ROOT);
     }
     @Override protected void onDestroy() {
+        if (messageScroll != null) messageScroll.close();
         if (presence != null) presence.pause();
         super.onDestroy();
     }
@@ -619,6 +619,7 @@ public final class ChatActivity extends FalaiActivity {
         replyPreview.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
     }
     private void jumpToMessage(String id) {
+        messageScroll.browseHistory();
         if (adapter.scrollToMessage(messages, id)) return;
         if (loaded.containsKey(id) && !messageQuery.isEmpty() && messageSearch != null) {
             messageSearch.setText("");
@@ -684,6 +685,7 @@ public final class ChatActivity extends FalaiActivity {
     }
     private void loadOlder() {
         if (loadingOlder || oldest == null) return;
+        messageScroll.browseHistory();
         loadingOlder = true; older.setEnabled(false);
         int before = adapter.getItemCount(), position = layoutManager.findFirstVisibleItemPosition();
         query().startAfter(oldest).limit(50).get().addOnCompleteListener(this, task -> {

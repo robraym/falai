@@ -48,6 +48,7 @@ android {
         if (!file('google-services.json').exists()) { resValue 'string', 'default_web_client_id', '' }
     }
     buildFeatures { buildConfig true }
+    testOptions { unitTests.includeAndroidResources = true }
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
             outputFileName = 'Falai.apk'
@@ -89,4 +90,5 @@ dependencies {
     implementation 'androidx.credentials:credentials-play-services-auth:1.3.0'
     implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
 }
