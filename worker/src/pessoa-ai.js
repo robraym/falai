@@ -11,6 +11,8 @@ const UNAVAILABLE = "Não consegui responder agora. Por favor, tente novamente m
 const LIMIT = "Hoje estou às voltas com meus escritos e não consigo dar à nossa conversa a atenção que ela merece. Continuamos em outro momento?";
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const DEFAULT_TIMING = {wait: sleep, random: Math.random};
+// Independent sessions preserve online status when replying in several chats at once.
+const presencePath = job => `presence/${PESSOA_UID}/sessions/${job.chatId}`;
 export function pessoaTypingDuration(text) {
   // A perceptible pause for short answers, bounded for longer paragraphs.
   return Math.min(6500, 900 + [...text].length * 23);
@@ -149,6 +151,7 @@ async function claim(db, path, now) {
     tx.set(userPath(job.uid), updated);
     if (acknowledge(tx, messagePath(job), original.data, chat.data, "read", now)) tx.set(chat.path, chat.data, true);
     tx.set(`chats/${job.chatId}/typing/${PESSOA_UID}`, {active: true, updatedAt: now, jobId: path});
+    tx.set(presencePath(job), {active: true, updatedAt: now});
     const result = {...job, attempts: job.attempts + 1, charged, quotaDay: job.quotaDay || day(now), nextAt: leaseUntil, ...(response ? {response} : {})};
     tx.set(path, result);
     return {...result, prompt: original.data.text, context: own.context || []};
@@ -177,7 +180,11 @@ async function finish(db, path, job, delivered) {
     if (!current || current.data.finishedAt) return;
     const {nextAt, response, ...rest} = current.data;
     tx.set(path, {...rest, finishedAt: new Date()});
-    if (typing?.data.jobId === path) tx.set(typingPath, {active: false, updatedAt: new Date()});
+    if (typing?.data.jobId === path) {
+      const now = new Date();
+      tx.set(typingPath, {active: false, updatedAt: now});
+      tx.set(presencePath(job), {active: false, updatedAt: now});
+    }
     if (usage?.data.activeJob === path) {
       const {activeJob, leaseUntil, ...saved} = usage.data;
       tx.set(userPath(job.uid), {...saved, ...(delivered && job.charged && job.response !== UNAVAILABLE ? {
@@ -189,7 +196,11 @@ async function setTyping(db, job, path, active) {
   // A heartbeat is conditional so an old invocation cannot overwrite a newer reply's state.
   await db.transaction(async tx => {
     const typingPath = `chats/${job.chatId}/typing/${PESSOA_UID}`, typing = await tx.get(typingPath);
-    if (typing?.data.jobId === path) tx.set(typingPath, {active, updatedAt: new Date(), jobId: path});
+    if (typing?.data.jobId === path) {
+      const now = new Date();
+      tx.set(typingPath, {active, updatedAt: now, jobId: path});
+      tx.set(presencePath(job), {active, updatedAt: now});
+    }
   });
 }
 export async function processPessoaReply(db, env, path, push = dispatchJob, timing = DEFAULT_TIMING) {
@@ -199,9 +210,13 @@ export async function processPessoaReply(db, env, path, push = dispatchJob, timi
   if (!job) return;
   let heartbeat = Promise.resolve(), stopped = false, finished = false;
   const pulse = setInterval(() => {
-    heartbeat = heartbeat.then(() => stopped ? undefined : db.commit([db.write(`chats/${job.chatId}/typing/${PESSOA_UID}`,
-      {active: true, updatedAt: new Date(), jobId: path})])).catch(() => {});
-  }, 4000);
+    heartbeat = heartbeat.then(() => {
+      if (stopped) return;
+      const now = new Date();
+      return db.commit([db.write(`chats/${job.chatId}/typing/${PESSOA_UID}`, {active: true, updatedAt: now, jobId: path}),
+        db.write(presencePath(job), {active: true, updatedAt: now})]);
+    }).catch(() => {});
+  }, 5000);
   try {
   if (!job.response) {
     try {
@@ -229,7 +244,8 @@ export async function processPessoaReply(db, env, path, push = dispatchJob, timi
     });
     if (!saved) return;
   }
-  await timing.wait(Math.max(0, pessoaTypingDuration(job.response) - (Date.now() - now)));
+  // Inference latency must not consume the visible typing period of the final response.
+  await timing.wait(pessoaTypingDuration(job.response));
   // Stop and drain heartbeats before publishing, so none can re-enable the indicator afterwards.
   stopped = true; clearInterval(pulse); await heartbeat;
   try {
@@ -237,6 +253,7 @@ export async function processPessoaReply(db, env, path, push = dispatchJob, timi
       const original = await tx.get(messagePath(job));
       if (!visible(original?.data, chat, job.uid, new Date()) || !await permitted(tx, job.ownerUid)) throw new ApiError(409, "pessoa-reply-cancelled");
       tx.set(`chats/${job.chatId}/typing/${PESSOA_UID}`, {active: false, updatedAt: new Date()});
+      tx.set(presencePath(job), {active: false, updatedAt: new Date()});
     });
     await finish(db, path, job, true); finished = true;
     await push(db, env, "notificationOutbox/" + result.jobId);

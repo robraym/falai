@@ -194,6 +194,8 @@ export async function sendPessoaDue(db, recipientId, now = new Date()) {
     tx.set(`notificationOutbox/${jobId}`, {chatId: id, messageId, recipientId, createdAt: now, expiresAt, nextAttemptAt: now, status: "pending", attempts: 0, sentDeviceIds: []}, false);
     if (expiresAt) tx.set(`messageExpiry/${jobId}`, {chatId: id, messageId, expiresAt}, false);
     tx.set(historyPath, {used: [...used, quote.id], lastQuote: quoteText, lastPoem: quote.poem, lastSentAt: now});
+    // A scheduled send also counts as activity, without holding the identity online afterwards.
+    tx.set(`presence/${PESSOA_UID}/sessions/scheduled`, {active: false, updatedAt: now});
     const {nextAt, ...saved} = schedule;
     const next = schedule.mode === "weekly" && available.length > 1 ? nextPessoaTime(schedule, now) : null;
     tx.set(path, {...saved, lastSentAt: now, enabled: !!next, status: available.length === 1 ? "exhausted" : next ? "active" : "finished", ...(next ? {nextAt: next} : {})}, true);

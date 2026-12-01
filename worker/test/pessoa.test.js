@@ -165,6 +165,7 @@ test("concurrent cron delivery is atomic, uses Fernando Pessoa, and preserves no
   const messages = [...db.records.entries()].filter(([path]) => path.includes("/messages/"));
   assert.equal(messages.length, 1);
   const message = messages[0][1]; assert.equal(message.senderId, PESSOA_UID);
+  assert.deepEqual(db.records.get(`presence/${PESSOA_UID}/sessions/scheduled`), {active: false, updatedAt: now});
   assert.ok(PESSOA_QUOTES.some(q => renderPessoaQuote(q) === message.text)); assert.equal(message.expiresAt - message.createdAt, 86400000);
   assert.equal(Object.hasOwn(message, "bot"), false);
   const chat = db.records.get(`chats/${await chatId(PESSOA_UID, "recipient")}`);

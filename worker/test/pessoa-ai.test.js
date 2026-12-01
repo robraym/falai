@@ -243,19 +243,31 @@ test("cron removes old completed jobs but old client retries cannot recreate the
 
 test("typing starts after the availability pause, grows with response length and is cleared atomically with the reply", async () => {
   const f = await fixture(), waits = [], typingPath = `chats/${f.input.chatId}/typing/${PESSOA_UID}`;
+  const presencePath = `presence/${PESSOA_UID}/sessions/${f.input.chatId}`;
   const path = await queuePessoaReply(f.db, f.user, f.input);
   assert.equal(f.db.records.has(typingPath), false);
   const run = f.env.AI.run;
   f.env.AI.run = async (...args) => {
     assert.equal(f.db.records.get(typingPath).active, true);
+    assert.equal(f.db.records.get(presencePath).active, true);
     assert.ok(received(f).readAt); return run(...args);
   };
   await processPessoaReply(f.db, f.env, path, f.push, {random: () => 0.5, wait: async ms => {
-    waits.push(ms); if (waits.length === 1) assert.equal(f.db.records.has(typingPath), false);
+    waits.push(ms);
+    if (waits.length === 1) {
+      assert.equal(f.db.records.has(typingPath), false);
+      assert.equal(f.db.records.has(presencePath), false);
+    } else {
+      assert.equal(f.db.records.get(typingPath).active, true);
+      const job = f.db.records.get(path);
+      assert.equal(ms, pessoaTypingDuration(job.response));
+    }
   }});
   assert.equal(waits[0], 2000);
   assert.ok(waits[1] > 0);
   assert.equal(f.db.records.get(typingPath).active, false);
+  assert.equal(f.db.records.get(presencePath).active, false);
+  assert.ok(f.db.records.get(presencePath).updatedAt instanceof Date);
   assert.ok(pessoaTypingDuration("Resposta curta.") < pessoaTypingDuration("Uma resposta mais longa. ".repeat(10)));
   assert.ok(pessoaTypingDuration("a".repeat(1800)) <= 6500);
 });
@@ -265,6 +277,30 @@ test("a stalled provider times out, clears typing and gives feedback without a s
   await processPessoaReply(f.db, f.env, path, f.push, {...NO_WAIT, modelTimeoutMs: 5});
   assert.equal(calls, 1); assert.match(replies(f)[0][1].text, /tente novamente/);
   assert.equal(f.db.records.get(`chats/${f.input.chatId}/typing/${PESSOA_UID}`).active, false);
+  assert.equal(f.db.records.get(`presence/${PESSOA_UID}/sessions/${f.input.chatId}`).active, false);
+});
+
+test("finishing a reply preserves another chat's online session and clears presence even on delivery failure", async () => {
+  const f = await fixture(), other = `presence/${PESSOA_UID}/sessions/other-chat`;
+  const own = `presence/${PESSOA_UID}/sessions/${f.input.chatId}`;
+  f.db.records.set(other, {active: true, updatedAt: new Date()});
+  const path = await queuePessoaReply(f.db, f.user, f.input), transaction = f.db.transaction;
+  let fail = true;
+  f.db.transaction = action => transaction(async tx => {
+    const result = await action({...tx, set: (target, data, ...rest) => {
+      if (fail && target.includes('/messages/') && data.senderId === PESSOA_UID) {
+        fail = false; throw new Error('delivery-unavailable');
+      }
+      tx.set(target, data, ...rest);
+    }});
+    return result;
+  });
+  await assert.rejects(processPessoaReply(f.db, f.env, path, f.push, NO_WAIT), /delivery-unavailable/);
+  assert.equal(f.db.records.get(own).active, false);
+  assert.equal(f.db.records.get(other).active, true);
+  await processPessoaReply(f.db, f.env, path, f.push, NO_WAIT);
+  assert.equal(f.db.records.get(own).active, false);
+  assert.equal(f.db.records.get(other).active, true);
 });
 test("the complete first response fits the Free subrequest budget including three receiving devices and headroom", async () => {
   const f = await fixture(), before = f.db.networkCalls();
@@ -279,7 +315,7 @@ test("the complete first response fits the Free subrequest budget including thre
     f.db.chargeNetwork(1); return "sent";
   }), NO_WAIT);
   const calls = f.db.networkCalls() - before;
-  // Two heartbeat writes and two OAuth calls reserve the worst normal cold-start overhead.
-  assert.ok(calls + 4 <= 50, `Invocation needs ${calls + 4} requests`);
+  // Four batched heartbeats (18.5 seconds of inference + typing, with headroom) and two OAuth calls.
+  assert.ok(calls + 6 <= 50, `Invocation needs ${calls + 6} requests`);
   assert.equal(replies(f).length, 1);
 });
