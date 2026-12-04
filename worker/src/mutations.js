@@ -73,9 +73,11 @@ export async function changeMessage(db, user, data, editing = false) {
         tx.delete(`chatMedia/${data.chatId}_${message.data.mediaId}`);
         tx.delete(`chatMediaExpiry/${data.chatId}_${message.data.mediaId}`);
       }
-      jobId = `${data.chatId}_${data.messageId}_deleted`;
-      tx.set(`notificationOutbox/${jobId}`, {chatId: data.chatId, messageId: data.messageId, recipientId, event: "deleted",
-        createdAt: new Date(), nextAttemptAt: new Date(), status: "pending", attempts: 0, sentDeviceIds: []});
+      if (recipientId) {
+        jobId = `${data.chatId}_${data.messageId}_deleted`;
+        tx.set(`notificationOutbox/${jobId}`, {chatId: data.chatId, messageId: data.messageId, recipientId, event: "deleted",
+          createdAt: new Date(), nextAttemptAt: new Date(), status: "pending", attempts: 0, sentDeviceIds: []});
+      }
     }
     if (last || countsChanged) tx.set(`chats/${data.chatId}`, summary, true);
     return {ok: true, ...(jobId ? {jobId} : {})};

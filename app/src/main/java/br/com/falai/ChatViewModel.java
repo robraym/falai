@@ -15,13 +15,18 @@ public final class ChatViewModel extends AndroidViewModel {
     boolean nudgeBusy;
     String nudgeId;
     int nudgeNotice, sendError;
+    java.util.function.Consumer<String> onNewOutgoing;
     private String owner;
     public ChatViewModel(@NonNull Application application) { super(application); }
-    void init(String chatId) { if (this.chatId == null) { this.chatId = chatId; owner = Backend.uid(); } }
+    void init(String chatId) { if (this.chatId == null) { this.chatId = chatId; owner = Backend.uid();
+        if (!owner.isEmpty() && !OutgoingQueue.items(getApplication(), owner, chatId).isEmpty()) OutgoingQueue.schedule(getApplication(), owner, chatId);
+    } }
     void changed() { changes.setValue(changes.getValue() + 1); }
     void sendText() {
         if (busy || pendingId != null) return;
-        pendingId = UUID.randomUUID().toString(); pendingText = draft.trim(); sendError = 0; send();
+        pendingId = UUID.randomUUID().toString(); pendingText = draft.trim(); sendError = 0;
+        if (onNewOutgoing != null) onNewOutgoing.accept(pendingId);
+        send();
     }
     void retry() { if (!busy && pendingId != null) send(); }
     void sendGif(String value) {
@@ -51,6 +56,16 @@ public final class ChatViewModel extends AndroidViewModel {
     }
     private void send() {
         if (!owner.equals(Backend.uid())) { failed = true; changed(); return; }
+        String replyId = reply == null ? null : reply.getString("id");
+        if (!OutgoingQueue.add(getApplication(), owner, chatId, pendingId, pendingText, pendingKind, replyId)) {
+            failed = true; sendError = R.string.error_send; changed(); return;
+        }
+        if (pendingKind == null && GifCatalog.index(pendingText) < 0) draft = "";
+        reply = null;
+        clearPending(false);
+        /* The worker sends the persisted message when connectivity is available. */
+    }
+    private void sendDirectLegacy() {
         busy = true; failed = false; changed();
         final String messageId = pendingId, text = pendingText, kind = pendingKind;
         final android.os.Bundle replyTo = reply == null ? null : new android.os.Bundle(reply);

@@ -69,7 +69,7 @@ export async function discoverContacts(db, user, data) {
     ? [{uid: doc.data.uid, name: doc.data.name, email: emails[index]}] : [])};
 }
 export async function openChat(db, user, data) {
-  requireValue(validUid(data.uid) && data.uid !== user.uid);
+  requireValue(validUid(data.uid));
   await quota(db, user.uid, "open", 1, 100);
   const id = await chatId(user.uid, data.uid);
   await db.transaction(async tx => {
@@ -111,7 +111,7 @@ export async function persistMessage(db, uid, data, beforeCreate) {
     const media = hasMedia ? await tx.get(`chatMedia/${data.chatId}_${data.messageId}`) : null;
     if (hasMedia && (!media || media.data.senderId !== uid || (media.data.kind || "image") !== message.kind || media.data.expiresAt <= new Date())) throw new ApiError(404, "not-found");
     if (message.kind === "audio") message.durationMs = media.data.durationMs;
-    const recipientId = chat.data.members.find(member => member !== uid);
+    const recipientId = chat.data.members.find(member => member !== uid) || null;
     const now = new Date();
     const settings = await tx.getAll(chat.data.members.map(member => `messageDefaults/${member}`));
     const timerChanged = applyLatestAccountTimer(chat.data, settings.map((setting, index) => ({uid: chat.data.members[index], data: setting?.data})), now);
@@ -129,11 +129,12 @@ export async function persistMessage(db, uid, data, beforeCreate) {
     }
     if (timerChanged) tx.set(`chats/${data.chatId}/timerEvents/default-${data.messageId}`,
       {hours: chat.data.timerHours, changedBy: chat.data.timerChangedBy, createdAt: now, source: "account"}, false);
-    addUnread(chat.data, recipientId, expiresAt);
-    tx.set(path, {...message, ...(reply ? {reply} : {}), senderId: uid, createdAt: now, expiresAt, expired: false, unreadTracked: true}, false);
+    if (recipientId) addUnread(chat.data, recipientId, expiresAt);
+    tx.set(path, {...message, ...(reply ? {reply} : {}), senderId: uid, createdAt: now, expiresAt, expired: false, unreadTracked: !!recipientId,
+      ...(!recipientId ? {deliveredAt: now, readAt: now} : {})}, false);
     tx.set(`chats/${data.chatId}`, {...chat.data, lastText: message.text, updatedAt: now, lastMessageId: data.messageId,
-      lastSenderId: uid, lastKind: message.kind || "message", lastExpiresAt: expiresAt, lastExpired: false, lastDeliveredAt: null, lastReadAt: null, lastDeleted: false, previewHiddenFor: []}, true);
-    tx.set(`notificationOutbox/${jobId}`, {chatId: data.chatId, messageId: data.messageId, recipientId,
+      lastSenderId: uid, lastKind: message.kind || "message", lastExpiresAt: expiresAt, lastExpired: false, lastDeliveredAt: recipientId ? null : now, lastReadAt: recipientId ? null : now, lastDeleted: false, previewHiddenFor: []}, true);
+    if (recipientId) tx.set(`notificationOutbox/${jobId}`, {chatId: data.chatId, messageId: data.messageId, recipientId,
       createdAt: now, expiresAt, nextAttemptAt: now, status: "pending", attempts: 0, sentDeviceIds: []}, false);
     if (expiresAt) tx.set(`messageExpiry/${jobId}`, {chatId: data.chatId, messageId: data.messageId, expiresAt}, false);
     return true;
@@ -150,7 +151,7 @@ export async function uploadChatMedia(db, user, chatId, messageId, bytes, mime =
   if (!audio) requireValue(validBoundedJpeg(bytes));
   const chat = await db.get(`chats/${chatId}`);
   if (!chat || !chat.data.members.includes(user.uid)) throw new ApiError(403, "permission-denied");
-  const recipientId = chat.data.members.find(member => member !== user.uid);
+  const recipientId = chat.data.members.find(member => member !== user.uid) || user.uid;
   const path = `chatMedia/${chatId}_${messageId}`, existing = await db.get(path);
   const now = new Date();
   if (existing) {

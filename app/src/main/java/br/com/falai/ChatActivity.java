@@ -66,8 +66,11 @@ public final class ChatActivity extends FalaiActivity {
     private DocumentSnapshot oldest;
     private boolean loadingOlder, historyExhausted;
     private boolean chatReady;
+    private boolean selfChat;
     private boolean clearingChat;
     private boolean sharedHandled;
+    private boolean outgoingReceiverRegistered;
+    private final java.util.Set<String> animatingOutgoing = new java.util.HashSet<>();
     private com.google.firebase.Timestamp clearedBefore;
     private long localHistoryCutoff;
     private int timerHours;
@@ -177,9 +180,18 @@ public final class ChatActivity extends FalaiActivity {
             }
         };
         messages.setClipChildren(true); messages.setClipToPadding(true);
+        messages.setItemAnimator(null);
         layoutManager = new LinearLayoutManager(this); layoutManager.setStackFromEnd(true);
         messages.setLayoutManager(layoutManager); adapter = new MessageAdapter(Backend.uid(), this::messageActions,
                 loaded::get, () -> name, this::jumpToMessage, this::openPhoto); messages.setAdapter(adapter);
+        model.onNewOutgoing = id -> {
+            animatingOutgoing.add(id);
+            adapter.animateNewOutgoing(id);
+            messages.postDelayed(() -> {
+                animatingOutgoing.remove(id);
+                if (!isFinishing() && !isDestroyed()) renderMessages();
+            }, 350);
+        };
         messageScroll = new ChatScrollController(messages, layoutManager);
         messages.addOnItemTouchListener(new SwipeToReply(messages, adapter, this::canReply, this::beginReply));
         retentionNotice = new RetentionNoticeController(this, notices -> {
@@ -227,6 +239,7 @@ public final class ChatActivity extends FalaiActivity {
         // Separate the icon group from the text field.
         inputBar.addView(new View(this), new LinearLayout.LayoutParams(Ui.dp(this, 6), 1));
         composer = Ui.input(this, R.string.message_hint); composer.setSingleLine(false); composer.setMaxLines(5);
+        MessageFormatting.enableSelection(composer);
         composer.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setBackgroundColor(android.graphics.Color.TRANSPARENT); composer.setMinHeight(Ui.dp(this, 48));
         composer.setGravity(Gravity.CENTER_VERTICAL | Gravity.START); composer.setPadding(Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
@@ -263,7 +276,10 @@ public final class ChatActivity extends FalaiActivity {
             public void onTextChanged(CharSequence s, int start, int before, int count) { model.draft = s.toString(); presence.changed(s.length() > 0); updateComposerAction(); }
             public void afterTextChanged(android.text.Editable s) { }
         });
-        model.changes.observe(this, ignored -> updateSendState());
+        model.changes.observe(this, ignored -> { updateSendState(); if (messageScroll != null) renderMessages(); });
+        androidx.core.content.ContextCompat.registerReceiver(this, outgoingReceiver,
+                new android.content.IntentFilter("br.com.falai.OUTGOING_CHANGED"), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+        outgoingReceiverRegistered = true;
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { leave(); }
         });
@@ -322,6 +338,7 @@ public final class ChatActivity extends FalaiActivity {
             if (!doc.exists()) return;
             @SuppressWarnings("unchecked") List<String> members = (List<String>) doc.get("members");
             if (members == null || !members.contains(Backend.uid())) { showLoadError("Conversation membership", null); return; }
+            selfChat = members.size() == 2 && members.get(0).equals(Backend.uid()) && members.get(1).equals(Backend.uid());
             com.google.firebase.Timestamp previousCutoff = clearedBefore;
             boolean initial = !chatReady;
             clearedBefore = (com.google.firebase.Timestamp) doc.get("clearedBefore." + Backend.uid()); chatReady = true;
@@ -330,10 +347,12 @@ public final class ChatActivity extends FalaiActivity {
             timerFormatSince = doc.getTimestamp("timerFormatSince");
             if (listener == null || !java.util.Objects.equals(listenerFormatSince, timerFormatSince)) startMessageListener();
             for (String member : members) if (!member.equals(Backend.uid())) { otherUid = member; avatar.load(member, name); presence.listen(member); }
+            if (selfChat) { otherUid = Backend.uid(); name = getString(R.string.message_yourself); avatar.load(otherUid, name); }
             @SuppressWarnings("unchecked") Map<String, String> names = (Map<String, String>) doc.get("names");
             String fallbackName = names != null && names.get(otherUid) != null ? names.get(otherUid) : name;
             retentionNotice.bind(doc, name);
-            ((ProfileNameView) title).bind(otherUid, fallbackName, resolved -> {
+            if (selfChat) { title.setText(R.string.message_yourself); }
+            else ((ProfileNameView) title).bind(otherUid, fallbackName, resolved -> {
                 name = resolved; avatar.load(otherUid, resolved); retentionNotice.setContactName(resolved);
             });
             if (initial || !java.util.Objects.equals(previousCutoff, clearedBefore)) {
@@ -392,7 +411,7 @@ public final class ChatActivity extends FalaiActivity {
         androidx.appcompat.widget.PopupMenu menu = new androidx.appcompat.widget.PopupMenu(this, anchor);
         menu.getMenu().add(0, 4, 0, R.string.search_hint);
         menu.getMenu().add(0, 1, 1, R.string.chat_timer_title);
-        menu.getMenu().add(0, 2, 2, R.string.nudge_action).setEnabled(!model.nudgeBusy);
+        if (!selfChat) menu.getMenu().add(0, 2, 2, R.string.nudge_action).setEnabled(!model.nudgeBusy);
         menu.getMenu().add(0, 3, 3, R.string.clear_chat).setEnabled(!clearingChat);
         menu.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) chooseChatTimer();
@@ -447,7 +466,7 @@ public final class ChatActivity extends FalaiActivity {
                 ChatMedia.delete(this, doc.getString("mediaId"));
             }
             if ("image".equals(doc.getString("kind")) && visible(doc)
-                    && !Backend.uid().equals(doc.getString("senderId"))) {
+                    && (!Backend.uid().equals(doc.getString("senderId")) || selfChat)) {
                 downloadPhoto(doc, false);
             }
             if (visible(doc)) loaded.put(doc.getId(), doc); else loaded.remove(doc.getId());
@@ -460,10 +479,24 @@ public final class ChatActivity extends FalaiActivity {
     }
     private void renderMessages() {
         List<DocumentSnapshot> result = new ArrayList<>(loaded.values());
+        result.removeIf(doc -> animatingOutgoing.contains(doc.getId()));
         String needle = searchable(messageQuery.trim());
         messageScroll.search(!needle.isEmpty());
         result.removeIf(doc -> HistoryRetention.expired(doc) || (!needle.isEmpty() && (Boolean.TRUE.equals(doc.getBoolean("deletedForAll")) || !searchable(doc.getString("text")).contains(needle))));
         result.sort(Comparator.comparing((DocumentSnapshot doc) -> doc.getTimestamp("createdAt")).thenComparing(DocumentSnapshot::getId));
+        java.util.List<MessageAdapter.Notice> pending = new java.util.ArrayList<>();
+        for (org.json.JSONObject item : OutgoingQueue.items(this, Backend.uid(), chatId)) {
+            String id = item.optString("id");
+            if (loaded.containsKey(id) && !animatingOutgoing.contains(id)) { OutgoingQueue.remove(this, Backend.uid(), id); continue; }
+            String state = "failed".equals(item.optString("state")) ? "Não foi possível enviar" : animatingOutgoing.contains(id) ? "" : "sent".equals(item.optString("state")) ? "Enviada ✓" : hasInternet() ? "" : getString(R.string.outgoing_waiting);
+            pending.add(new MessageAdapter.Notice("outgoing:" + id, item.optString("text"), state, item.optLong("time"), () -> {
+                if (!"failed".equals(item.optString("state"))) return;
+                new AlertDialog.Builder(this).setMessage(R.string.error_send)
+                        .setPositiveButton(R.string.retry, (dialog, which) -> OutgoingQueue.retry(this, Backend.uid(), item))
+                        .setNegativeButton(R.string.discard, (dialog, which) -> OutgoingQueue.remove(this, Backend.uid(), id)).show();
+            }));
+        }
+        adapter.setOutgoing(pending);
         adapter.submit(result, needle.isEmpty()); searchSummary.setVisibility(needle.isEmpty() ? View.GONE : View.VISIBLE);
         searchSummary.setText(getString(R.string.search_loaded_results, result.size()));
         messages.post(this::acknowledgeVisible);
@@ -471,11 +504,26 @@ public final class ChatActivity extends FalaiActivity {
     private static String searchable(String text) {
         return java.text.Normalizer.normalize(text == null ? "" : text, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(java.util.Locale.ROOT);
     }
+    private boolean hasInternet() {
+        android.net.ConnectivityManager manager = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (manager == null) return false;
+        android.net.Network network = manager.getActiveNetwork();
+        android.net.NetworkCapabilities capabilities = manager.getNetworkCapabilities(network);
+        return capabilities != null && capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
     @Override protected void onDestroy() {
+        if (model != null) model.onNewOutgoing = null;
+        if (outgoingReceiverRegistered) unregisterReceiver(outgoingReceiver);
         if (messageScroll != null) messageScroll.close();
         if (presence != null) presence.pause();
         super.onDestroy();
     }
+    private final android.content.BroadcastReceiver outgoingReceiver = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
+            if (messageScroll != null && adapter != null) renderMessages();
+        }
+    };
     private boolean visible(DocumentSnapshot doc) {
         @SuppressWarnings("unchecked") List<String> hidden = (List<String>) doc.get("hiddenFor");
         com.google.firebase.Timestamp created = doc.getTimestamp("createdAt");
@@ -497,7 +545,6 @@ public final class ChatActivity extends FalaiActivity {
         boolean mine = Backend.uid().equals(doc.getString("senderId"));
         boolean deleted = Boolean.TRUE.equals(doc.getBoolean("deletedForAll"));
         boolean nonEditable = "nudge".equals(doc.getString("kind")) || "image".equals(doc.getString("kind")) || "audio".equals(doc.getString("kind")) || GifCatalog.index(doc.getString("text")) >= 0;
-        if (!mine && deleted) return;
         AlertDialog.Builder menuBuilder = new AlertDialog.Builder(this);
         LinearLayout picker = Ui.row(this);
         if (!deleted) {
@@ -516,8 +563,8 @@ public final class ChatActivity extends FalaiActivity {
         if (mine) {
             if (!deleted && !nonEditable) actions.add(R.string.edit_message);
             if (!deleted) actions.add(R.string.delete_for_all);
-            actions.add(R.string.delete_for_me);
         }
+        actions.add(R.string.delete_for_me);
         if (!deleted) actions.add(R.string.share_content);
         String[] choices = new String[actions.size()];
         for (int i = 0; i < choices.length; i++) choices[i] = getString(actions.get(i));
@@ -527,7 +574,7 @@ public final class ChatActivity extends FalaiActivity {
             if (action == R.string.share_content) { shareMessage(doc); return; }
             if (action == R.string.reply_message) { beginReply(doc); return; }
             if (action == R.string.edit_message) {
-                EditText field = Ui.input(this, R.string.message_hint); field.setSingleLine(false); field.setText(doc.getString("text"));
+                EditText field = Ui.input(this, R.string.message_hint); field.setSingleLine(false); MessageFormatting.enableSelection(field); field.setText(doc.getString("text"));
                 AlertDialog edit = new AlertDialog.Builder(this).setTitle(R.string.edit_message).setView(field).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.save, null).create();
                 edit.setOnShowListener(ignored -> edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                     String text = field.getText().toString().trim(); if (text.isEmpty() || text.length() > 4000) { field.setError(getString(R.string.message_too_long)); return; }
@@ -768,7 +815,7 @@ public final class ChatActivity extends FalaiActivity {
         if (local != null && local.isFile()) {
             PhotoViewerActivity.open(this, id); return;
         }
-        if (Backend.uid().equals(doc.getString("senderId"))) { toast(R.string.photo_expired); return; }
+        if (Backend.uid().equals(doc.getString("senderId")) && !selfChat) { toast(R.string.photo_expired); return; }
         downloadPhoto(doc, true);
     }
     private void downloadPhoto(DocumentSnapshot doc, boolean showFeedback) {
@@ -777,7 +824,7 @@ public final class ChatActivity extends FalaiActivity {
         if (showFeedback) toast(R.string.photo_downloading);
         String owner = Backend.uid();
         Backend.downloadChatMedia(chatId, id).onSuccessTask(bytes -> com.google.android.gms.tasks.Tasks.call(ContactsRepository.IO, () -> { ChatMedia.save(getApplicationContext(), id, bytes); return null; }))
-                .onSuccessTask(ignored -> Backend.call("deleteChatMedia", Backend.data("chatId", chatId, "messageId", id)))
+                .onSuccessTask(ignored -> selfChat ? com.google.android.gms.tasks.Tasks.forResult(null) : Backend.call("deleteChatMedia", Backend.data("chatId", chatId, "messageId", id)))
                 .addOnCompleteListener(this, task -> {
                     downloadingPhotos.remove(id);
                     if (!owner.equals(Backend.uid()) || isFinishing() || isDestroyed()) return;

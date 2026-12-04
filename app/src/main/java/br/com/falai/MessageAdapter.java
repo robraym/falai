@@ -27,12 +27,15 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         Item(DocumentSnapshot message, Notice notice, DocumentSnapshot original) {
             this.message = message; this.notice = notice; this.original = original;
         }
-        String key() { return message != null ? "message:" + message.getId() : notice.key; }
+        String key() { return message != null ? "message:" + message.getId() : notice.key.startsWith("outgoing:") ? "message:" + notice.key.substring("outgoing:".length()) : notice.key; }
         Timestamp time() { return message != null ? message.getTimestamp("createdAt") : new Timestamp(new java.util.Date(notice.time)); }
     }
     private final List<DocumentSnapshot> messages = new ArrayList<>();
     private final List<Notice> notices = new ArrayList<>();
+    private final List<Notice> outgoing = new ArrayList<>();
     private final List<Item> items = new ArrayList<>();
+    private final java.util.Set<String> animateOutgoing = new java.util.HashSet<>();
+    void animateNewOutgoing(String id) { animateOutgoing.add(id); }
     private boolean includeNotices = true;
     private final String uid;
     private final java.util.function.Consumer<DocumentSnapshot> actions;
@@ -51,6 +54,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         submit(docs, includeNotices);
     }
     void setNotices(List<Notice> values) { notices.clear(); notices.addAll(values); submit(new ArrayList<>(messages)); }
+    void setOutgoing(List<Notice> values) { outgoing.clear(); outgoing.addAll(values); }
     void submit(List<DocumentSnapshot> docs, boolean includeNotices) {
         this.includeNotices = includeNotices;
         List<Item> before = new ArrayList<>(items), next = new ArrayList<>();
@@ -59,6 +63,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             next.add(new Item(doc, null, id == null ? null : findMessage.apply(id)));
         }
         if (includeNotices) for (Notice notice : notices) next.add(new Item(null, notice, null));
+        if (includeNotices) for (Notice notice : outgoing) next.add(new Item(null, notice, null));
         next.sort(java.util.Comparator.comparing(Item::time, java.util.Comparator.nullsFirst(java.util.Comparator.naturalOrder()))
                 .thenComparingInt(item -> item.notice == null ? 1 : 0).thenComparing(Item::key));
         DiffUtil.DiffResult diff = DiffUtil.calculateDiff(new DiffUtil.Callback() {
@@ -72,11 +77,22 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
                         && java.util.Objects.equals(old.original, value.original)
                         && startsDay(before, oldPosition) == startsDay(next, newPosition);
             }
+            @Override public Object getChangePayload(int oldPosition, int newPosition) {
+                Item old = before.get(oldPosition), value = next.get(newPosition);
+                if (old.notice != null && old.notice.key.startsWith("outgoing:") && old.notice.details.isEmpty()
+                        && value.message != null && value.message.getString("reply.messageId") == null
+                        && value.message.get("reactions") == null && value.message.getString("kind") == null
+                        && java.util.Objects.equals(old.notice.text, value.message.getString("text"))
+                        && GifCatalog.index(old.notice.text) < 0 && AnimatedEmoji.index(old.notice.text) < 0
+                        && !startsDay(next, newPosition)) return "outgoing-confirmed";
+                return null;
+            }
         });
         messages.clear(); messages.addAll(docs); items.clear(); items.addAll(next); diff.dispatchUpdatesTo(this);
     }
     static final class Holder extends RecyclerView.ViewHolder {
         android.view.View bubble, reactions;
+        android.animation.ValueAnimator entrance;
         AnimatedEmojiView animated;
         LocalGifView gif;
         Holder(LinearLayout root) { super(root); }
@@ -97,14 +113,75 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
     @NonNull @Override public Holder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
         LinearLayout root = Ui.column(parent.getContext()); root.setLayoutParams(new RecyclerView.LayoutParams(-1, -2)); return new Holder(root);
     }
+    @Override public void onBindViewHolder(@NonNull Holder holder, int position, @NonNull List<Object> payloads) {
+        if (payloads.size() == 1 && "outgoing-confirmed".equals(payloads.get(0)) && holder.entrance == null) {
+            LinearLayout root = (LinearLayout) holder.itemView;
+            Item item = items.get(position);
+            if (item.message != null && root.getChildCount() == 1 && root.getChildAt(0) instanceof LinearLayout) {
+                LinearLayout bubble = (LinearLayout) root.getChildAt(0);
+                if (bubble.getChildCount() == 1 && bubble.getChildAt(0) instanceof TextView) {
+                    DocumentSnapshot doc = item.message; android.content.Context context = root.getContext();
+                    Timestamp timestamp = doc.getTimestamp("createdAt");
+                    String time = timestamp == null ? "" : android.text.format.DateFormat.getTimeFormat(context).format(timestamp.toDate());
+                    int status = doc.getTimestamp("readAt") != null ? 3 : doc.getTimestamp("deliveredAt") != null ? 2 : 1;
+                    String content = doc.getString("text");
+                    android.text.SpannableStringBuilder text = MessageFormatting.display(content);
+                    text.append("  \uFFFC");
+                    text.setSpan(new MessageMetaSpan(context, time, status), text.length() - 1, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    TextView label = (TextView) bubble.getChildAt(0); label.setText(text);
+                    label.setContentDescription(content + " " + time + " " + context.getString(status == 3 ? R.string.message_read : status == 2 ? R.string.message_delivered : R.string.message_sent));
+                    android.view.View.OnLongClickListener hold = view -> { actions.accept(doc); return true; };
+                    label.setOnLongClickListener(hold); bubble.setOnLongClickListener(hold); bubble.setOnClickListener(null);
+                    holder.bubble = bubble; return;
+                }
+            }
+        }
+        onBindViewHolder(holder, position);
+    }
     @Override public void onBindViewHolder(@NonNull Holder holder, int position) {
         LinearLayout root = (LinearLayout) holder.itemView; android.content.Context c = root.getContext(); root.removeAllViews();
+        if (holder.entrance != null) { holder.entrance.cancel(); holder.entrance = null; }
+        ViewGroup.LayoutParams rootSize = root.getLayoutParams(); rootSize.height = ViewGroup.LayoutParams.WRAP_CONTENT; root.setLayoutParams(rootSize);
         holder.bubble = null;
         holder.reactions = null;
         holder.animated = null;
         holder.gif = null;
         Item item = items.get(position);
-        if (item.notice != null) { bindNotice(root, item.notice); return; }
+        if (item.notice != null) {
+            bindNotice(root, item.notice);
+            if (item.notice.key.startsWith("outgoing:") && animateOutgoing.remove(item.notice.key.substring("outgoing:".length()))) {
+                android.view.View bubble = root.getChildCount() > 0 ? root.getChildAt(0) : null;
+                if (bubble != null) {
+                    bubble.setScaleX(0.02f); bubble.setScaleY(0.02f);
+                    bubble.post(() -> {
+                        if (bubble.getParent() != root || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return;
+                        int finalHeight = root.getHeight();
+                        if (finalHeight <= 0) { bubble.setScaleX(1f); bubble.setScaleY(1f); return; }
+                        int bubbleHeight = bubble.getHeight();
+                        ViewGroup.LayoutParams bubbleSize = bubble.getLayoutParams(); bubbleSize.height = bubbleHeight; bubble.setLayoutParams(bubbleSize);
+                        root.setGravity(Gravity.END | Gravity.BOTTOM);
+                        bubble.setPivotX(bubble.getWidth()); bubble.setPivotY(bubble.getHeight());
+                        android.animation.ValueAnimator animation = android.animation.ValueAnimator.ofFloat(0.02f, 1f);
+                        holder.entrance = animation;
+                        animation.setDuration(240); animation.setInterpolator(new android.view.animation.DecelerateInterpolator());
+                        animation.addUpdateListener(value -> {
+                            float scale = (float) value.getAnimatedValue();
+                            bubble.setScaleX(scale); bubble.setScaleY(scale);
+                            ViewGroup.LayoutParams size = root.getLayoutParams(); size.height = Math.max(1, Math.round(finalHeight * scale)); root.setLayoutParams(size);
+                        });
+                        animation.addListener(new android.animation.AnimatorListenerAdapter() {
+                            @Override public void onAnimationEnd(android.animation.Animator finished) {
+                                if (holder.entrance != finished) return;
+                                holder.entrance = null; bubble.setScaleX(1f); bubble.setScaleY(1f);
+                                ViewGroup.LayoutParams size = root.getLayoutParams(); size.height = ViewGroup.LayoutParams.WRAP_CONTENT; root.setLayoutParams(size);
+                            }
+                        });
+                        animation.start();
+                    });
+                }
+            }
+            return;
+        }
         DocumentSnapshot doc = item.message; boolean mine = uid.equals(doc.getString("senderId"));
         root.setGravity(Gravity.START); root.setPadding(Ui.dp(c, 4), Ui.dp(c, 5), Ui.dp(c, 4), Ui.dp(c, 5));
         Timestamp timestamp = doc.getTimestamp("createdAt");
@@ -142,7 +219,8 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         message.setTypeface(android.graphics.Typeface.DEFAULT, deleted ? android.graphics.Typeface.ITALIC : android.graphics.Typeface.NORMAL);
         String time = timestamp == null ? "" : android.text.format.DateFormat.getTimeFormat(c).format(timestamp.toDate());
         if (!deleted && doc.getTimestamp("editedAt") != null) time = c.getString(R.string.message_edited) + " · " + time;
-        android.text.SpannableString text = new android.text.SpannableString((content.isEmpty() ? "" : content + "  ") + "\uFFFC");
+        android.text.SpannableStringBuilder text = MessageFormatting.display(content);
+        if (!content.isEmpty()) text.append("  "); text.append("\uFFFC");
         int status = mine ? doc.getTimestamp("readAt") != null ? 3 : doc.getTimestamp("deliveredAt") != null ? 2 : 1 : 0;
         boolean largeMedia = false;
         if (!deleted && "audio".equals(doc.getString("kind"))) {
@@ -183,7 +261,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             int size = Math.min(Ui.dp(c, 176), c.getResources().getDisplayMetrics().widthPixels - Ui.dp(c, 96));
             bubble.addView(gif, new LinearLayout.LayoutParams(size, size));
             gif.setOnLongClickListener(view -> { actions.accept(doc); return true; });
-            content = GifCatalog.preview(c, content); text = new android.text.SpannableString("\uFFFC"); message.setGravity(Gravity.END);
+            content = GifCatalog.preview(c, content); text = new android.text.SpannableStringBuilder("\uFFFC"); message.setGravity(Gravity.END);
         } else if (!deleted && !"nudge".equals(doc.getString("kind")) && AnimatedEmoji.index(content) >= 0) {
             largeMedia = true;
             bubble.setBackground(null);
@@ -193,7 +271,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             int size = Ui.dp(c, 104 * Math.min(1.5f, c.getResources().getConfiguration().fontScale));
             bubble.addView(animated, new LinearLayout.LayoutParams(size, size));
             animated.setOnLongClickListener(view -> { actions.accept(doc); return true; });
-            text = new android.text.SpannableString("\uFFFC");
+            text = new android.text.SpannableStringBuilder("\uFFFC");
             message.setGravity(Gravity.END);
         }
         if (largeMedia) {
@@ -204,10 +282,8 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             message.setText(text); bubble.addView(message);
         }
         message.setContentDescription(content + " " + time + (mine ? " " + c.getString(status == 3 ? R.string.message_read : status == 2 ? R.string.message_delivered : R.string.message_sent) : ""));
-        if (mine || !deleted) {
-            android.view.View.OnLongClickListener hold = view -> { actions.accept(doc); return true; };
-            message.setOnLongClickListener(hold); bubble.setOnLongClickListener(hold);
-        }
+        android.view.View.OnLongClickListener hold = view -> { actions.accept(doc); return true; };
+        message.setOnLongClickListener(hold); bubble.setOnLongClickListener(hold);
         LinearLayout.LayoutParams bubbleParams = new LinearLayout.LayoutParams(-2, -2);
         bubbleParams.gravity = mine ? Gravity.END : Gravity.START;
         if (mine) bubbleParams.leftMargin = Ui.dp(c, 40); else bubbleParams.rightMargin = Ui.dp(c, 40);
@@ -276,7 +352,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         TextView title = Ui.text(context, author, 12, true);
         title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        TextView preview = Ui.text(context, excerpt, 12, false);
+        TextView preview = Ui.text(context, MessageFormatting.display(excerpt), 12, false);
         preview.setMaxLines(2);
         preview.setEllipsize(android.text.TextUtils.TruncateAt.END);
         copy.addView(title);
@@ -286,6 +362,29 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
     }
     private void bindNotice(LinearLayout root, Notice notice) {
         android.content.Context context = root.getContext(); root.setGravity(Gravity.CENTER_HORIZONTAL);
+        if (notice.key.startsWith("outgoing:")) {
+            root.setGravity(Gravity.END); root.setPadding(Ui.dp(context, 44), Ui.dp(context, 5), Ui.dp(context, 4), Ui.dp(context, 5));
+            LinearLayout bubble = Ui.column(context); bubble.setPadding(Ui.dp(context, 11), Ui.dp(context, 7), Ui.dp(context, 17), Ui.dp(context, 7));
+            bubble.setBackground(new MessageBubble(context, true));
+            android.text.SpannableStringBuilder pendingText = MessageFormatting.display(notice.text);
+            pendingText.append("  \uFFFC");
+            String time = android.text.format.DateFormat.getTimeFormat(context).format(new java.util.Date(notice.time));
+            pendingText.setSpan(new MessageMetaSpan(context, time, 0, true), pendingText.length() - 1, pendingText.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            TextView text = Ui.text(context, pendingText, 16, false); text.setTextColor(context.getColor(R.color.text_primary)); bubble.addView(text);
+            TextView state = Ui.text(context, notice.details, 12, false); state.setGravity(Gravity.END);
+            if (notice.details.equals(context.getString(R.string.outgoing_waiting))) {
+                state.setContentDescription(notice.details);
+                android.graphics.drawable.Drawable clock = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_history_duration);
+                if (clock != null) {
+                    clock = clock.mutate(); clock.setTint(context.getColor(R.color.text_secondary));
+                    clock.setBounds(0, 0, Ui.dp(context, 13), Ui.dp(context, 13));
+                    state.setCompoundDrawablesRelative(clock, null, null, null); state.setCompoundDrawablePadding(Ui.dp(context, 4));
+                }
+            }
+            if (!notice.details.isEmpty()) bubble.addView(state);
+            bubble.setOnClickListener(view -> notice.action.run());
+            root.addView(bubble, new LinearLayout.LayoutParams(-2, -2)); return;
+        }
         root.setPadding(Ui.dp(context, 20), Ui.dp(context, 8), Ui.dp(context, 20), Ui.dp(context, 8));
         TextView label = Ui.text(context, notice.text, 12, false); label.setGravity(Gravity.CENTER);
         label.setMaxWidth(Math.min(Ui.dp(context, 400), context.getResources().getDisplayMetrics().widthPixels - Ui.dp(context, 64)));
