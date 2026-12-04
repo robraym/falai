@@ -31,6 +31,11 @@ final class MessageMetaSpan extends ReplacementSpan {
         if (status > 0) {
             canvas.save(); canvas.translate(x + timePaint.measureText(time) + 8 * density, y - 9 * density); canvas.scale(density, density);
             canvas.drawPath(first, checkPaint); if (status > 1) canvas.drawPath(second, checkPaint); canvas.restore();
+        } else if (status == -1) {
+            canvas.save(); canvas.translate(x + timePaint.measureText(time) + 8 * density, y - 12 * density); canvas.scale(density, density);
+            canvas.drawCircle(7, 7, 6, checkPaint);
+            canvas.drawLine(7, 3, 7, 7, checkPaint); canvas.drawLine(7, 7, 10, 9, checkPaint);
+            canvas.restore();
         }
     }
 }

@@ -79,7 +79,8 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             }
             @Override public Object getChangePayload(int oldPosition, int newPosition) {
                 Item old = before.get(oldPosition), value = next.get(newPosition);
-                if (old.notice != null && old.notice.key.startsWith("outgoing:") && old.notice.details.isEmpty()
+                if (old.notice != null && old.notice.key.startsWith("outgoing:")
+                        && (old.notice.details.isEmpty() || old.notice.details.equals("Aguardando envio") || old.notice.details.equals("Enviada ✓"))
                         && value.message != null && value.message.getString("reply.messageId") == null
                         && value.message.get("reactions") == null && value.message.getString("kind") == null
                         && java.util.Objects.equals(old.notice.text, value.message.getString("text"))
@@ -369,19 +370,13 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             android.text.SpannableStringBuilder pendingText = MessageFormatting.display(notice.text);
             pendingText.append("  \uFFFC");
             String time = android.text.format.DateFormat.getTimeFormat(context).format(new java.util.Date(notice.time));
-            pendingText.setSpan(new MessageMetaSpan(context, time, 0, true), pendingText.length() - 1, pendingText.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            boolean waiting = notice.details.equals(context.getString(R.string.outgoing_waiting));
+            int pendingStatus = waiting ? -1 : notice.details.equals("Enviada ✓") ? 1 : 0;
+            pendingText.setSpan(new MessageMetaSpan(context, time, pendingStatus, true), pendingText.length() - 1, pendingText.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             TextView text = Ui.text(context, pendingText, 16, false); text.setTextColor(context.getColor(R.color.text_primary)); bubble.addView(text);
             TextView state = Ui.text(context, notice.details, 12, false); state.setGravity(Gravity.END);
-            if (notice.details.equals(context.getString(R.string.outgoing_waiting))) {
-                state.setContentDescription(notice.details);
-                android.graphics.drawable.Drawable clock = androidx.appcompat.content.res.AppCompatResources.getDrawable(context, R.drawable.ic_history_duration);
-                if (clock != null) {
-                    clock = clock.mutate(); clock.setTint(context.getColor(R.color.text_secondary));
-                    clock.setBounds(0, 0, Ui.dp(context, 13), Ui.dp(context, 13));
-                    state.setCompoundDrawablesRelative(clock, null, null, null); state.setCompoundDrawablePadding(Ui.dp(context, 4));
-                }
-            }
-            if (!notice.details.isEmpty()) bubble.addView(state);
+            if (waiting) text.setContentDescription(notice.text + " " + time + " " + notice.details);
+            if (!notice.details.isEmpty() && !waiting && pendingStatus != 1) bubble.addView(state);
             bubble.setOnClickListener(view -> notice.action.run());
             root.addView(bubble, new LinearLayout.LayoutParams(-2, -2)); return;
         }
