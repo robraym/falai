@@ -81,7 +81,10 @@ public final class ChatActivity extends FalaiActivity {
     private com.google.firebase.Timestamp timerFormatSince, listenerFormatSince;
     private final java.util.Set<String> deliveryQueued = new java.util.HashSet<>(), readQueued = new java.util.HashSet<>();
     static void open(Context context, String id, String name) {
-        context.startActivity(new Intent(context, ChatActivity.class).putExtra("chatId", id).putExtra("name", name));
+        open(context, id, name, false);
+    }
+    static void open(Context context, String id, String name, boolean self) {
+        context.startActivity(new Intent(context, ChatActivity.class).putExtra("chatId", id).putExtra("name", name).putExtra("selfChat", self));
     }
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -101,6 +104,7 @@ public final class ChatActivity extends FalaiActivity {
             if (granted) launchCamera(); else toast(R.string.camera_permission_denied);
         });
         chatId = getIntent().getStringExtra("chatId"); name = getIntent().getStringExtra("name");
+        selfChat = getIntent().getBooleanExtra("selfChat", false);
         if (!Backend.ready() || Backend.uid().isEmpty() || chatId == null || !chatId.matches("[a-f0-9]{64}")) { finish(); return; }
         if (name == null) name = getString(R.string.app_name);
         model = new ViewModelProvider(this).get(ChatViewModel.class);
@@ -134,7 +138,7 @@ public final class ChatActivity extends FalaiActivity {
         timerIndicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); timerIndicator.setVisibility(View.GONE);
         portrait.addView(timerIndicator, new FrameLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18), Gravity.BOTTOM | Gravity.END));
         header.addView(portrait, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
-        title = new ProfileNameView(this); title.setText(name); title.setTextSize(20); title.setTypeface(null, android.graphics.Typeface.BOLD); title.setTextColor(getColor(R.color.text_primary)); title.setPadding(Ui.dp(this, 10), 0, 0, 0); title.setMaxLines(1); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title = new ProfileNameView(this); title.setText(selfChat ? getString(R.string.self_name, name) : name); title.setTextSize(20); title.setTypeface(null, android.graphics.Typeface.BOLD); title.setTextColor(getColor(R.color.text_primary)); title.setPadding(Ui.dp(this, 10), 0, 0, 0); title.setMaxLines(1); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setOnClickListener(v -> contactInfo()); title.setFocusable(true);
         LinearLayout heading = Ui.column(this); heading.addView(title);
         TextView availability = Ui.text(this, "", 12, false); availability.setPadding(Ui.dp(this, 10), 0, 0, 0); heading.addView(availability);
@@ -347,11 +351,13 @@ public final class ChatActivity extends FalaiActivity {
             timerFormatSince = doc.getTimestamp("timerFormatSince");
             if (listener == null || !java.util.Objects.equals(listenerFormatSince, timerFormatSince)) startMessageListener();
             for (String member : members) if (!member.equals(Backend.uid())) { otherUid = member; avatar.load(member, name); presence.listen(member); }
-            if (selfChat) { otherUid = Backend.uid(); name = getString(R.string.message_yourself); avatar.load(otherUid, name); }
+            if (selfChat) { otherUid = Backend.uid(); }
             @SuppressWarnings("unchecked") Map<String, String> names = (Map<String, String>) doc.get("names");
             String fallbackName = names != null && names.get(otherUid) != null ? names.get(otherUid) : name;
             retentionNotice.bind(doc, name);
-            if (selfChat) { title.setText(R.string.message_yourself); }
+            if (selfChat) { ((ProfileNameView) title).bindSelf(otherUid, fallbackName, resolved -> {
+                name = resolved; avatar.load(otherUid, resolved); retentionNotice.setContactName(resolved);
+            }); }
             else ((ProfileNameView) title).bind(otherUid, fallbackName, resolved -> {
                 name = resolved; avatar.load(otherUid, resolved); retentionNotice.setContactName(resolved);
             });

@@ -352,7 +352,7 @@ public final class MainActivity extends FalaiActivity {
         Runnable filter = () -> {
             List<RowsAdapter.Row> filtered = new ArrayList<>(); String value = searchable(search.getText().toString());
             for (RowsAdapter.Row row : allRows) if ((showingArchived ? archivedIds.contains(row.key) : !value.isEmpty() || !archivedIds.contains(row.key))
-                    && searchable(ProfileNameView.current(row.avatarUid, row.name) + " " + row.detail).contains(value)) filtered.add(row);
+                    && searchable(ProfileNameView.current(row.avatarUid, row.name) + (row.avatarUid.equals(Backend.uid()) ? " você" : "") + " " + row.detail).contains(value)) filtered.add(row);
             archives.setVisibility(!showingArchived && value.isEmpty() && !archivedIds.isEmpty() ? View.VISIBLE : View.GONE);
             adapter.submit(filtered); state.setVisibility(filtered.isEmpty() && (showingArchived || !value.isEmpty() || archivedIds.isEmpty()) ? View.VISIBLE : View.GONE);
             state.setText(value.isEmpty() ? showingArchived ? R.string.empty_archived_chats : R.string.empty_chats_body : R.string.no_search_results);
@@ -376,7 +376,7 @@ public final class MainActivity extends FalaiActivity {
                 if (cleared && !Boolean.TRUE.equals(chat.getBoolean("clearedVisible." + Backend.uid()))) continue;
                 if (chat.getTimestamp("updatedAt") != null && chat.getTimestamp("updatedAt").toDate().getTime() <= retentionCutoff) cleared = true;
                 if (members.size() < 2) continue;
-                String other = members.get(0).equals(Backend.uid()) ? members.get(1) : members.get(0), name = other.equals(Backend.uid()) ? getString(R.string.message_yourself) : contactName(other, names.get(other));
+                String other = members.get(0).equals(Backend.uid()) ? members.get(1) : members.get(0), name = other.equals(Backend.uid()) ? contactName(other, profileName) : contactName(other, names.get(other));
                 String preview = chat.getString("lastText"); com.google.firebase.Timestamp updated = chat.getTimestamp("updatedAt");
                 @SuppressWarnings("unchecked") List<String> previewHidden = (List<String>) chat.get("previewHiddenFor");
                 if (Boolean.TRUE.equals(chat.getBoolean("lastDeleted")) || (previewHidden != null && previewHidden.contains(Backend.uid()))) preview = getString(R.string.message_deleted);
@@ -394,7 +394,7 @@ public final class MainActivity extends FalaiActivity {
                 if (!cleared && lastExpiry != null && lastExpiry.toDate().getTime() <= System.currentTimeMillis()) {
                     preview = getString(R.string.timer_message_expired); dateTime = ""; checks = 0;
                 }
-                allRows.add(new RowsAdapter.Row(chat.getId(), name, preview == null || preview.isEmpty() ? getString(R.string.new_conversation) : preview, dateTime, other, () -> ChatActivity.open(this, chat.getId(), name), () -> chatActions(chat.getId()), checks, false, unread));
+                allRows.add(new RowsAdapter.Row(chat.getId(), name, preview == null || preview.isEmpty() ? getString(R.string.new_conversation) : preview, dateTime, other, () -> ChatActivity.open(this, chat.getId(), name, other.equals(Backend.uid())), () -> chatActions(chat.getId()), checks, false, unread));
                 if (archived) { archivedIds.add(chat.getId()); if (unread != 0) unreadArchived++; }
             }
             archiveCount.setText(unreadArchived == 0 ? "" : String.valueOf(unreadArchived));
@@ -492,7 +492,7 @@ public final class MainActivity extends FalaiActivity {
     }
     private void showContactsPermission(boolean denied) {
         body.removeAllViews(); LinearLayout card = info(R.string.contacts_title, denied ? R.string.contacts_denied : R.string.contacts_consent);
-        card.addView(Ui.button(this, R.string.message_yourself, v -> openContact(new ContactsRepository.Contact(Backend.uid(), getString(R.string.message_yourself), ""))));
+        card.addView(Ui.button(this, R.string.message_yourself, v -> openContact(new ContactsRepository.Contact(Backend.uid(), profileName, ""))));
         card.addView(Ui.button(this, denied ? R.string.open_app_settings : R.string.allow_contacts, v -> {
             if (denied) startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
             else contactsPermission.launch(Manifest.permission.READ_CONTACTS);
@@ -541,7 +541,7 @@ public final class MainActivity extends FalaiActivity {
         Runnable filter = () -> {
             String query = searchable(search.getText().toString()); List<RowsAdapter.Row> rows = new ArrayList<>();
             if (searchable(getString(R.string.message_yourself) + " " + profileName).contains(query)) {
-                ContactsRepository.Contact self = new ContactsRepository.Contact(Backend.uid(), getString(R.string.message_yourself), "");
+                ContactsRepository.Contact self = new ContactsRepository.Contact(Backend.uid(), profileName, "");
                 rows.add(new RowsAdapter.Row(self.uid, self.name, "", () -> openContact(self)));
             }
             for (ContactsRepository.Contact c : contacts.contacts) if (searchable(ProfileNameView.current(c.uid, c.name) + " " + c.email).contains(query)) rows.add(new RowsAdapter.Row(c.uid, c.name, c.email, () -> openContact(c)));
@@ -555,7 +555,7 @@ public final class MainActivity extends FalaiActivity {
             Object members = chat.get("members");
             if (members instanceof List && ((List<?>) members).contains(Backend.uid()) && ((List<?>) members).contains(contact.uid)
                     && (!contact.uid.equals(Backend.uid()) || ((List<?>) members).stream().allMatch(Backend.uid()::equals))) {
-                ChatActivity.open(this, chat.getId(), contact.name);
+                ChatActivity.open(this, chat.getId(), contact.name, contact.uid.equals(Backend.uid()));
                 if (selectingContact) finish();
                 return;
             }
@@ -564,7 +564,7 @@ public final class MainActivity extends FalaiActivity {
         Backend.call("openChat", Backend.data("uid", contact.uid)).addOnCompleteListener(this, task -> {
             if (generation != current) return; Ui.enable(body, true);
             if (task.isSuccessful()) {
-                ChatActivity.open(this, (String) task.getResult().get("chatId"), contact.name);
+                ChatActivity.open(this, (String) task.getResult().get("chatId"), contact.name, contact.uid.equals(Backend.uid()));
                 if (selectingContact) finish();
             }
             else toast(Backend.error(this, task.getException()));

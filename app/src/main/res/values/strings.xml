@@ -86,6 +86,7 @@
     <string name="message_read">Lida</string>
     <string name="app_name">Falaí</string>
     <string name="message_yourself">Você (mensagens para você)</string>
+    <string name="self_name">%1$s (Você)</string>
     <string name="outgoing_waiting">Aguardando envio</string>
     <string name="conversations">Conversas</string>
     <string name="contacts">Contatos</string>

@@ -157,7 +157,9 @@ final class Ui {
         LinearLayout labels = column(c); labels.setPadding(dp(c, 12), 0, dp(c, 2), 0);
         LinearLayout headline = row(c);
         ProfileNameView title = new ProfileNameView(c); title.setTextSize(16); title.setTypeface(null, Typeface.BOLD); title.setTextColor(c.getColor(R.color.text_primary));
-        title.bind(uid, name, resolved -> circle.load(uid, resolved)); title.setMaxLines(1); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        if (uid != null && !uid.isEmpty() && Backend.ready() && uid.equals(Backend.uid())) title.bindSelf(uid, name, resolved -> circle.load(uid, resolved));
+        else title.bind(uid, name, resolved -> circle.load(uid, resolved));
+        title.setMaxLines(1); title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         boolean hasPresence = showAbout || !chatId.isEmpty();
         headline.addView(title, new LinearLayout.LayoutParams(hasPresence ? -2 : 0, -2, 1));
         if (hasPresence) {
