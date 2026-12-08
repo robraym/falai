@@ -59,10 +59,16 @@ final class AppUpdateDialog extends SettingsPage {
         transferSize = centered(12, false); transferSize.setPadding(0, Ui.dp(activity, 8), 0, 0); progressGroup.addView(transferSize);
         hero.addView(progressGroup, new LinearLayout.LayoutParams(-1, -2)); progressGroup.setVisibility(View.GONE);
         detail = centered(12, false); detail.setPadding(0, Ui.dp(activity, 14), 0, 0); hero.addView(detail);
-        Button history = action(R.string.release_history, false);
-        history.setOnClickListener(view -> ReleaseHistory.show(activity, false));
-        LinearLayout.LayoutParams historyParams = new LinearLayout.LayoutParams(-2, -2);
-        historyParams.topMargin = Ui.dp(activity, 16);
+        LinearLayout history = Ui.optionRow(activity, R.drawable.ic_history_duration,
+                activity.getString(R.string.release_history), activity.getString(R.string.release_history_summary),
+                false, view -> ReleaseHistory.show(activity, false));
+        history.setPadding(Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 8), Ui.dp(activity, 12));
+        history.setBackground(new RippleDrawable(ColorStateList.valueOf(Appearance.ripple(activity)),
+                Ui.shape(activity, R.color.card, 20), Ui.shape(activity, R.color.card, 20)));
+        LinearLayout historyLabels = (LinearLayout) history.getChildAt(1);
+        ((TextView) historyLabels.getChildAt(0)).setTextColor(activity.getColor(R.color.text_primary));
+        LinearLayout.LayoutParams historyParams = new LinearLayout.LayoutParams(-1, -2);
+        historyParams.topMargin = Ui.dp(activity, 24);
         hero.addView(history, historyParams);
         scroll.addView(hero, new ScrollView.LayoutParams(-1, -1));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
