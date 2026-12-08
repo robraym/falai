@@ -89,7 +89,7 @@ public final class ChatActivity extends FalaiActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         audioPermission = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
-            if (granted) toast(R.string.audio_hold_hint);
+            if (granted && model != null && audioRecorder != null) recordAudio();
             else if (!granted) toast(R.string.audio_permission);
         });
         sharedHandled = state != null && state.getBoolean("sharedHandled", false);
@@ -194,7 +194,7 @@ public final class ChatActivity extends FalaiActivity {
             messages.postDelayed(() -> {
                 animatingOutgoing.remove(id);
                 if (!isFinishing() && !isDestroyed()) renderMessages();
-            }, 350);
+            }, MessageAdapter.OUTGOING_GROWTH_MS + 250);
         };
         messageScroll = new ChatScrollController(messages, layoutManager);
         messages.addOnItemTouchListener(new SwipeToReply(messages, adapter, this::canReply, this::beginReply));
@@ -247,7 +247,8 @@ public final class ChatActivity extends FalaiActivity {
         composer.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setBackgroundColor(android.graphics.Color.TRANSPARENT); composer.setMinHeight(Ui.dp(this, 48));
         composer.setGravity(Gravity.CENTER_VERTICAL | Gravity.START); composer.setPadding(Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
-        composer.setText(model.draft); inputBar.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
+        composer.setText(model.draft); GifDraftSpan.apply(this, composer.getText());
+        inputBar.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
         sendButton = new ComposerActionButton(this);
         sendButton.setOnClickListener(v -> {
             if (audioRecorder.recording()) { audioRecorder.click(); return; }
@@ -261,24 +262,13 @@ public final class ChatActivity extends FalaiActivity {
         LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)); sendParams.leftMargin = Ui.dp(this, 4);
         composerRow.addView(sendButton, sendParams); root.addView(composerRow);
         audioRecorder.attach(inputBar, sendButton);
-        sendButton.setOnTouchListener((view, event) -> {
-            if (!composer.getText().toString().trim().isEmpty() || !sendButton.isEnabled()) return false;
-            if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && !audioRecorder.recording()) {
-                if (!chatReady || model.busy || model.pendingId != null) { toast(R.string.photo_wait); return true; }
-                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    audioPermission.launch(android.Manifest.permission.RECORD_AUDIO); return true;
-                }
-                closeEmojiPanel(); presence.stopTyping();
-            }
-            return audioRecorder.touch(event);
-        });
         emojiPanelHost = Ui.column(this); emojiPanelHost.setVisibility(View.GONE);
         root.addView(emojiPanelHost, new LinearLayout.LayoutParams(-1, -2));
         composer.setOnClickListener(view -> closeEmojiPanel());
         composer.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
             public void onTextChanged(CharSequence s, int start, int before, int count) { model.draft = s.toString(); presence.changed(s.length() > 0); updateComposerAction(); }
-            public void afterTextChanged(android.text.Editable s) { }
+            public void afterTextChanged(android.text.Editable s) { GifDraftSpan.apply(ChatActivity.this, s); }
         });
         model.changes.observe(this, ignored -> { updateSendState(); if (messageScroll != null) renderMessages(); });
         androidx.core.content.ContextCompat.registerReceiver(this, outgoingReceiver,
@@ -495,12 +485,15 @@ public final class ChatActivity extends FalaiActivity {
             String id = item.optString("id");
             if (loaded.containsKey(id) && !animatingOutgoing.contains(id)) { OutgoingQueue.remove(this, Backend.uid(), id); continue; }
             String state = "failed".equals(item.optString("state")) ? "Não foi possível enviar" : animatingOutgoing.contains(id) ? "" : "sent".equals(item.optString("state")) ? "Enviada ✓" : hasInternet() ? "" : getString(R.string.outgoing_waiting);
-            pending.add(new MessageAdapter.Notice("outgoing:" + id, item.optString("text"), state, item.optLong("time"), () -> {
+            MessageAdapter.Notice notice = new MessageAdapter.Notice("outgoing:" + id, item.optString("text"), state, item.optLong("time"), () -> {
                 if (!"failed".equals(item.optString("state"))) return;
                 new AlertDialog.Builder(this).setMessage(R.string.error_send)
                         .setPositiveButton(R.string.retry, (dialog, which) -> OutgoingQueue.retry(this, Backend.uid(), item))
                         .setNegativeButton(R.string.discard, (dialog, which) -> OutgoingQueue.remove(this, Backend.uid(), id)).show();
-            }));
+            });
+            if ("audio".equals(item.optString("kind"))) notice.audio(chatId, id, ChatAudio.recordedDuration(this, id));
+            if ("image".equals(item.optString("kind"))) notice.photo(id);
+            pending.add(notice);
         }
         adapter.setOutgoing(pending);
         adapter.submit(result, needle.isEmpty()); searchSummary.setVisibility(needle.isEmpty() ? View.GONE : View.VISIBLE);
@@ -852,16 +845,9 @@ public final class ChatActivity extends FalaiActivity {
         ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(composer.getWindowToken(), 0);
         emojiPanelHost.removeAllViews();
         emojiPanelHost.addView(EmojiPicker.inline(this, value -> {
-            int gif = GifCatalog.index(value);
-            if (gif >= 0) {
-                LinearLayout preview = Ui.column(this); preview.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
-                preview.addView(new LocalGifView(this, gif), new LinearLayout.LayoutParams(-1, Ui.dp(this, 180)));
-                new AlertDialog.Builder(this).setView(preview).setNegativeButton(R.string.cancel, null)
-                        .setPositiveButton(R.string.send, (dialog, which) -> { presence.stopTyping(); model.sendGif(value); }).show();
-                return;
-            }
             int start = Math.max(0, composer.getSelectionStart()), end = Math.max(start, composer.getSelectionEnd());
             composer.getText().replace(start, end, value);
+            composer.setSelection(start + value.length());
         }, this::closeEmojiPanel));
         emojiPanelHost.setVisibility(View.VISIBLE);
         emojiButton.setImageResource(R.drawable.ic_keyboard); emojiButton.setContentDescription(getString(R.string.keyboard));

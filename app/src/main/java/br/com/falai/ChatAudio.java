@@ -6,6 +6,12 @@ import java.io.*;
 final class ChatAudio {
     private static final java.util.Map<String, com.google.android.gms.tasks.Task<Void>> transfers = new java.util.HashMap<>();
     private ChatAudio() { }
+    static long recordedDuration(Context context, String id) {
+        return context.getSharedPreferences("recorded_audio", Context.MODE_PRIVATE).getLong(id, 0);
+    }
+    static void rememberDuration(Context context, String id, long duration) {
+        context.getSharedPreferences("recorded_audio", Context.MODE_PRIVATE).edit().putLong(id, duration).apply();
+    }
     static synchronized com.google.android.gms.tasks.Task<Void> fetch(Context context, String chat, String id) {
         Context app = context.getApplicationContext(); String owner = Backend.uid(), key = owner + ":" + chat + ":" + id;
         if (transfers.containsKey(key)) return transfers.get(key);
@@ -42,7 +48,10 @@ final class ChatAudio {
         if (!temp.renameTo(file)) { temp.delete(); throw new IOException("storage-unavailable"); }
         trim(folder, file);
     }
-    static void delete(Context context, String id) { if (id != null && id.matches("[a-f0-9-]{36}")) { file(context, id).delete(); Transcription.remove(context, id); } }
+    static void delete(Context context, String id) { if (id != null && id.matches("[a-f0-9-]{36}")) {
+        file(context, id).delete(); Transcription.remove(context, id);
+        context.getSharedPreferences("recorded_audio", Context.MODE_PRIVATE).edit().remove(id).apply();
+    } }
     static void trim(File folder, File keep) {
         File[] files = folder.listFiles((dir, name) -> name.endsWith(".aac")); if (files == null) return;
         long size = 0; for (File f : files) size += f.length();

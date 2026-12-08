@@ -48,7 +48,7 @@ final class EmojiPicker {
             history.remove(value); history.add(0, value); if (history.size() > 24) history.subList(24, history.size()).clear();
             prefs.edit().putString(gif ? gifKey : key, new JSONArray(history).toString()).apply();
             selected.accept(value);
-            if (!inline || gif) close.run();
+            if (!inline) close.run();
         };
         View handle = new View(context); handle.setBackground(Ui.shape(context, R.color.text_secondary, 2));
         LinearLayout.LayoutParams handleSize = new LinearLayout.LayoutParams(Ui.dp(context, 32), Ui.dp(context, 4));

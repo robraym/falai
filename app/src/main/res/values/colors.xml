@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="recording_surface">#F7F8FA</color>
+    <color name="recording_pause_surface">#E9ECEF</color>
     <color name="bubble_sent">#D9FDD3</color><color name="bubble_received">#FFFFFF</color>
     <color name="chat_wallpaper">#EFEAE2</color>
     <color name="chat_wallpaper_ink">#D3CEC6</color>

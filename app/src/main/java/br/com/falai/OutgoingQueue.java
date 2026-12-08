@@ -16,9 +16,11 @@ final class OutgoingQueue {
     }
     static synchronized boolean add(Context context, String owner, String chat, String id, String text, String kind, String reply) {
         try {
+            long queuedAt = System.currentTimeMillis();
+            for (JSONObject previous : items(context, owner, chat)) queuedAt = Math.max(queuedAt, previous.optLong("time") + 1);
             JSONObject item = new JSONObject().put("id", id).put("chat", chat).put("text", text)
                     .put("kind", kind == null ? "" : kind).put("reply", reply == null ? "" : reply)
-                    .put("time", System.currentTimeMillis()).put("state", "pending");
+                    .put("time", queuedAt).put("state", "pending");
             if (!prefs(context, owner).edit().putString(id, item.toString()).commit()) return false;
             schedule(context, owner, chat); notifyChange(context); return true;
         } catch (Exception e) { return false; }

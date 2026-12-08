@@ -15,11 +15,19 @@ import java.util.Calendar;
 import java.util.List;
 
 final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
+    static final long OUTGOING_GROWTH_MS = 500;
     static final class Notice {
         final String key, text, details; final long time;
         final Runnable action;
+        String audioChat, audioId;
+        String photoId;
+        Notice photo(String id) { photoId = id; return this; }
+        long audioDuration;
+        Notice audio(String chat, String id, long duration) { audioChat = chat; audioId = id; audioDuration = duration; return this; }
         Notice(String key, String text, String details, long time, Runnable action) { this.key = key; this.text = text; this.details = details; this.time = time; this.action = action; }
-        boolean same(Notice other) { return other != null && time == other.time && text.equals(other.text) && details.equals(other.details); }
+        boolean same(Notice other) { return other != null && time == other.time && text.equals(other.text) && details.equals(other.details)
+                && java.util.Objects.equals(photoId, other.photoId)
+                && java.util.Objects.equals(audioId, other.audioId) && audioDuration == other.audioDuration; }
     }
     private static final class Item {
         final DocumentSnapshot message; final Notice notice;
@@ -149,32 +157,32 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         holder.gif = null;
         Item item = items.get(position);
         if (item.notice != null) {
-            bindNotice(root, item.notice);
+            bindNotice(root, item.notice, holder);
             if (item.notice.key.startsWith("outgoing:") && animateOutgoing.remove(item.notice.key.substring("outgoing:".length()))) {
                 android.view.View bubble = root.getChildCount() > 0 ? root.getChildAt(0) : null;
                 if (bubble != null) {
-                    bubble.setScaleX(0.02f); bubble.setScaleY(0.02f);
+                    boolean animate = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled();
+                    if (!animate) return;
+                    bubble.setScaleX(.035f); bubble.setScaleY(.035f);
                     bubble.post(() -> {
                         if (bubble.getParent() != root || holder.getBindingAdapterPosition() == RecyclerView.NO_POSITION) return;
-                        int finalHeight = root.getHeight();
-                        if (finalHeight <= 0) { bubble.setScaleX(1f); bubble.setScaleY(1f); return; }
-                        int bubbleHeight = bubble.getHeight();
-                        ViewGroup.LayoutParams bubbleSize = bubble.getLayoutParams(); bubbleSize.height = bubbleHeight; bubble.setLayoutParams(bubbleSize);
-                        root.setGravity(Gravity.END | Gravity.BOTTOM);
+                        // Keep the measured row stable: relayout on every frame makes scrolling judder.
                         bubble.setPivotX(bubble.getWidth()); bubble.setPivotY(bubble.getHeight());
-                        android.animation.ValueAnimator animation = android.animation.ValueAnimator.ofFloat(0.02f, 1f);
+                        bubble.setScaleX(.035f); bubble.setScaleY(.035f);
+                        android.animation.ValueAnimator animation = android.animation.ValueAnimator.ofFloat(0f, 1f);
                         holder.entrance = animation;
-                        animation.setDuration(240); animation.setInterpolator(new android.view.animation.DecelerateInterpolator());
+                        animation.setDuration(OUTGOING_GROWTH_MS);
+                        animation.setInterpolator(new android.view.animation.PathInterpolator(.4f, 0f, .2f, 1f));
                         animation.addUpdateListener(value -> {
-                            float scale = (float) value.getAnimatedValue();
+                            float fraction = (float) value.getAnimatedValue();
+                            float scale = .035f + .965f * fraction;
                             bubble.setScaleX(scale); bubble.setScaleY(scale);
-                            ViewGroup.LayoutParams size = root.getLayoutParams(); size.height = Math.max(1, Math.round(finalHeight * scale)); root.setLayoutParams(size);
                         });
                         animation.addListener(new android.animation.AnimatorListenerAdapter() {
                             @Override public void onAnimationEnd(android.animation.Animator finished) {
                                 if (holder.entrance != finished) return;
                                 holder.entrance = null; bubble.setScaleX(1f); bubble.setScaleY(1f);
-                                ViewGroup.LayoutParams size = root.getLayoutParams(); size.height = ViewGroup.LayoutParams.WRAP_CONTENT; root.setLayoutParams(size);
+                                bubble.setTranslationY(0f); bubble.setAlpha(1f);
                             }
                         });
                         animation.start();
@@ -361,7 +369,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         quote.addView(copy);
         return quote;
     }
-    private void bindNotice(LinearLayout root, Notice notice) {
+    private void bindNotice(LinearLayout root, Notice notice, Holder holder) {
         android.content.Context context = root.getContext(); root.setGravity(Gravity.CENTER_HORIZONTAL);
         if (notice.key.startsWith("outgoing:")) {
             root.setGravity(Gravity.END); root.setPadding(Ui.dp(context, 44), Ui.dp(context, 5), Ui.dp(context, 4), Ui.dp(context, 5));
@@ -372,6 +380,48 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
             String time = android.text.format.DateFormat.getTimeFormat(context).format(new java.util.Date(notice.time));
             boolean waiting = notice.details.equals(context.getString(R.string.outgoing_waiting));
             int pendingStatus = waiting ? -1 : notice.details.equals("Enviada ✓") ? 1 : 0;
+            boolean photoMessage = notice.photoId != null;
+            boolean gifMessage = !photoMessage && GifCatalog.index(notice.text) >= 0;
+            boolean emojiMessage = !photoMessage && !gifMessage && AnimatedEmoji.index(notice.text) >= 0;
+            if (photoMessage || gifMessage || emojiMessage) {
+                bubble.setBackground(null);
+                if (photoMessage) {
+                    android.widget.ImageView photo = new android.widget.ImageView(context);
+                    int width = Math.min(Ui.dp(context, 224), context.getResources().getDisplayMetrics().widthPixels - Ui.dp(context, 100));
+                    photo.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP); photo.setClipToOutline(true);
+                    photo.setBackground(Ui.shape(context, R.color.card, 14));
+                    photo.setImageBitmap(ChatMedia.preview(context, notice.photoId, 600));
+                    photo.setContentDescription(context.getString(R.string.sent_photo));
+                    photo.setOnClickListener(view -> PhotoViewerActivity.open(context, notice.photoId));
+                    bubble.addView(photo, new LinearLayout.LayoutParams(width, Ui.dp(context, 224)));
+                } else if (gifMessage) {
+                    LocalGifView gif = new LocalGifView(context, GifCatalog.index(notice.text)); holder.gif = gif;
+                    int size = Math.min(Ui.dp(context, 176), context.getResources().getDisplayMetrics().widthPixels - Ui.dp(context, 96));
+                    bubble.addView(gif, new LinearLayout.LayoutParams(size, size));
+                } else {
+                    AnimatedEmojiView emoji = new AnimatedEmojiView(context, notice.text); holder.animated = emoji;
+                    int size = Ui.dp(context, 104 * Math.min(1.5f, context.getResources().getConfiguration().fontScale));
+                    bubble.addView(emoji, new LinearLayout.LayoutParams(size, size));
+                }
+                addMediaFooter(bubble, context, time, pendingStatus, photoMessage, emojiMessage);
+                if (!notice.details.isEmpty() && !waiting && pendingStatus != 1) bubble.addView(Ui.text(context, notice.details, 12, false));
+                bubble.setOnLongClickListener(view -> { notice.action.run(); return true; });
+                root.addView(bubble, new LinearLayout.LayoutParams(-2, -2)); return;
+            }
+            if (notice.audioId != null) {
+                String sender = Backend.auth().getCurrentUser() == null ? context.getString(R.string.app_name)
+                        : Backend.auth().getCurrentUser().getDisplayName();
+                AudioMessageView audio = new AudioMessageView(context, notice.audioChat, notice.audioId, true,
+                        notice.audioDuration, uid, sender == null ? context.getString(R.string.app_name) : sender, time, pendingStatus);
+                int width = Math.min(Ui.dp(context, 240), context.getResources().getDisplayMetrics().widthPixels - Ui.dp(context, 100));
+                bubble.addView(audio, new LinearLayout.LayoutParams(width, -2));
+                if (!notice.details.isEmpty() && !waiting && pendingStatus != 1) {
+                    TextView state = Ui.text(context, notice.details, 12, false); state.setGravity(Gravity.END); bubble.addView(state);
+                }
+                audio.setOnLongClickListener(view -> { notice.action.run(); return true; });
+                bubble.setOnClickListener(view -> notice.action.run());
+                root.addView(bubble, new LinearLayout.LayoutParams(-2, -2)); return;
+            }
             pendingText.setSpan(new MessageMetaSpan(context, time, pendingStatus, true), pendingText.length() - 1, pendingText.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             TextView text = Ui.text(context, pendingText, 16, false); text.setTextColor(context.getColor(R.color.text_primary)); bubble.addView(text);
             TextView state = Ui.text(context, notice.details, 12, false); state.setGravity(Gravity.END);

@@ -24,6 +24,26 @@ public final class ChatViewModel extends AndroidViewModel {
     void changed() { changes.setValue(changes.getValue() + 1); }
     void sendText() {
         if (busy || pendingId != null) return;
+        java.util.regex.Matcher gifs = java.util.regex.Pattern.compile("\\[GIF:[a-z_]+\\]").matcher(draft);
+        java.util.List<String> parts = new java.util.ArrayList<>(); int cursor = 0;
+        while (gifs.find()) {
+            if (GifCatalog.index(gifs.group()) < 0) continue;
+            String text = draft.substring(cursor, gifs.start()).trim(); if (!text.isEmpty()) parts.add(text);
+            parts.add(gifs.group()); cursor = gifs.end();
+        }
+        if (cursor > 0) {
+            String tail = draft.substring(cursor).trim(); if (!tail.isEmpty()) parts.add(tail);
+            // Each selected GIF remains a standalone animated message, never a literal identifier.
+            for (int i = 0; i < parts.size(); i++) {
+                String id = UUID.randomUUID().toString();
+                if (onNewOutgoing != null) onNewOutgoing.accept(id);
+                String replyId = i == 0 && reply != null ? reply.getString("id") : null;
+                if (!OutgoingQueue.add(getApplication(), owner, chatId, id, parts.get(i), null, replyId)) {
+                    draft = String.join(" ", parts.subList(i, parts.size())); sendError = R.string.error_send; changed(); return;
+                }
+            }
+            draft = ""; reply = null; sendError = 0; changed(); return;
+        }
         pendingId = UUID.randomUUID().toString(); pendingText = draft.trim(); sendError = 0;
         if (onNewOutgoing != null) onNewOutgoing.accept(pendingId);
         send();
@@ -31,11 +51,15 @@ public final class ChatViewModel extends AndroidViewModel {
     void retry() { if (!busy && pendingId != null) send(); }
     void sendGif(String value) {
         if (busy || pendingId != null || GifCatalog.index(value) < 0) return;
-        pendingId = UUID.randomUUID().toString(); pendingText = value; sendError = 0; send();
+        pendingId = UUID.randomUUID().toString(); pendingText = value; sendError = 0;
+        if (onNewOutgoing != null) onNewOutgoing.accept(pendingId);
+        send();
     }
     void sendPhoto(String messageId) {
         if (busy || pendingId != null || messageId == null || !messageId.matches("[a-f0-9-]{36}")) return;
-        pendingId = messageId; pendingKind = "image"; pendingText = "📷 Foto"; sendError = 0; send();
+        pendingId = messageId; pendingKind = "image"; pendingText = "📷 Foto"; sendError = 0;
+        if (onNewOutgoing != null) onNewOutgoing.accept(pendingId);
+        send();
     }
     void preparePhoto(android.net.Uri uri) {
         if (busy || pendingId != null || uri == null) return;
@@ -44,7 +68,10 @@ public final class ChatViewModel extends AndroidViewModel {
         com.google.android.gms.tasks.Tasks.call(ContactsRepository.IO, () -> ChatMedia.prepare(getApplication(), uri, id))
                 .addOnCompleteListener(task -> {
                     busy = false;
-                    if (task.isSuccessful()) send(); else {
+                    if (task.isSuccessful()) {
+                        if (onNewOutgoing != null) onNewOutgoing.accept(pendingId);
+                        send();
+                    } else {
                         pendingId = null; pendingKind = null; pendingText = null; failed = false;
                         nudgeNotice = R.string.photo_prepare_error; changed();
                     }
@@ -52,7 +79,9 @@ public final class ChatViewModel extends AndroidViewModel {
     }
     void sendAudio(String id) {
         if (busy || pendingId != null) return;
-        pendingId = id; pendingKind = "audio"; pendingText = "🎤 Áudio"; sendError = 0; send();
+        pendingId = id; pendingKind = "audio"; pendingText = "🎤 Áudio"; sendError = 0;
+        if (onNewOutgoing != null) onNewOutgoing.accept(id);
+        send();
     }
     private void send() {
         if (!owner.equals(Backend.uid())) { failed = true; changed(); return; }
@@ -60,7 +89,7 @@ public final class ChatViewModel extends AndroidViewModel {
         if (!OutgoingQueue.add(getApplication(), owner, chatId, pendingId, pendingText, pendingKind, replyId)) {
             failed = true; sendError = R.string.error_send; changed(); return;
         }
-        if (pendingKind == null && GifCatalog.index(pendingText) < 0) draft = "";
+        if (pendingKind == null && java.util.Objects.equals(pendingText, draft.trim())) draft = "";
         reply = null;
         clearPending(false);
         /* The worker sends the persisted message when connectivity is available. */

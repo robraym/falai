@@ -150,7 +150,7 @@
     <string name="audio_pause_recording">Pausar</string>
     <string name="audio_resume_recording">Continuar</string>
     <string name="audio_preview_error">Não foi possível ouvir a prévia. Você pode continuar a gravação ou enviar o áudio.</string>
-    <string name="audio_hold_hint">Segure o microfone para gravar. Solte para enviar.</string>
+    <string name="audio_hold_hint">Áudio muito curto. Toque no microfone para gravar e no botão enviar quando terminar.</string>
     <string name="audio_cancelled">Áudio cancelado.</string>
     <string name="share_content">Compartilhar</string>
     <string name="share_choose">Enviar para…</string>
