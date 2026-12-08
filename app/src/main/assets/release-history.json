@@ -1,0 +1,53 @@
+{
+  "releases": [
+    {
+      "version": "2.1",
+      "date": "08/12/2026",
+      "sections": [
+        {
+          "title": "Áudio",
+          "items": [
+            "Gravação iniciada com um toque, sem precisar manter o botão pressionado.",
+            "Controles de gravação reorganizados, com pausa, descarte, duração e envio no próprio painel.",
+            "Mensagens de voz exibidas no formato do reprodutor desde o início do envio."
+          ]
+        },
+        {
+          "title": "Envio de mensagens, fotos, GIFs e emojis",
+          "items": [
+            "Animação de envio mais suave: o balão cresce gradualmente até o tamanho final.",
+            "Fotos, GIFs e emojis mantêm o formato e o tamanho final durante o envio, reduzindo mudanças bruscas.",
+            "GIFs podem ser preparados no campo de mensagem, com miniatura e sem a antiga confirmação separada.",
+            "O painel de emojis permanece aberto ao escolher GIFs; texto e GIFs preparados juntos preservam a ordem de envio."
+          ]
+        },
+        {
+          "title": "Seleção e edição",
+          "items": [
+            "Pressione uma mensagem para selecionar e toque em outras para selecionar várias.",
+            "Ações no cabeçalho: responder, reagir, editar, copiar, compartilhar e apagar, conforme o tipo e a quantidade selecionada.",
+            "Compartilhamento com o ícone padrão do Android e exclusão com as opções de apagar para mim ou para todos, quando disponíveis.",
+            "Confirmação de exclusão com layout, cores e disposição das ações revisados.",
+            "Edição diretamente no campo da conversa, com cabeçalho próprio, botão de confirmação e destaque da mensagem editada. O rascunho anterior é preservado."
+          ]
+        },
+        {
+          "title": "Reações",
+          "items": [
+            "Ao selecionar uma mensagem, uma barra de emojis aparece junto dela para reagir mais rápido.",
+            "O botão de reação continua disponível no cabeçalho, inclusive com várias mensagens selecionadas, para aplicar o emoji a todas.",
+            "O botão + abre outros emojis; tocar novamente na reação escolhida permite removê-la."
+          ]
+        },
+        {
+          "title": "Atualizações",
+          "items": [
+            "Tela de novidades apresentada na primeira abertura de uma nova versão.",
+            "Histórico de versões disponível na tela de atualização, mesmo sem internet.",
+            "As novidades da versão também ficam registradas na publicação do GitHub."
+          ]
+        }
+      ]
+    }
+  ]
+}

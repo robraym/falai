@@ -59,6 +59,11 @@ final class AppUpdateDialog extends SettingsPage {
         transferSize = centered(12, false); transferSize.setPadding(0, Ui.dp(activity, 8), 0, 0); progressGroup.addView(transferSize);
         hero.addView(progressGroup, new LinearLayout.LayoutParams(-1, -2)); progressGroup.setVisibility(View.GONE);
         detail = centered(12, false); detail.setPadding(0, Ui.dp(activity, 14), 0, 0); hero.addView(detail);
+        Button history = action(R.string.release_history, false);
+        history.setOnClickListener(view -> ReleaseHistory.show(activity, false));
+        LinearLayout.LayoutParams historyParams = new LinearLayout.LayoutParams(-2, -2);
+        historyParams.topMargin = Ui.dp(activity, 16);
+        hero.addView(history, historyParams);
         scroll.addView(hero, new ScrollView.LayoutParams(-1, -1));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 

@@ -50,6 +50,8 @@ public final class ChatActivity extends FalaiActivity {
     private final java.util.List<View> normalHeader = new ArrayList<>();
     private final java.util.LinkedHashSet<String> selectedMessages = new java.util.LinkedHashSet<>();
     private boolean deletingSelection;
+    private android.widget.PopupWindow quickReactions;
+    private String quickReactionKey;
     private String editingMessageId;
     private Bundle editToRestore;
     private boolean savingEdit;
@@ -234,8 +236,9 @@ public final class ChatActivity extends FalaiActivity {
             messages.post(this::acknowledgeVisible);
         }, this::chooseChatTimer);
         messages.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override public void onScrolled(@NonNull RecyclerView view, int dx, int dy) { acknowledgeVisible(); }
+            @Override public void onScrolled(@NonNull RecyclerView view, int dx, int dy) { acknowledgeVisible(); updateQuickReactions(); }
         });
+        messages.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> updateQuickReactions());
         root.addView(messages, new LinearLayout.LayoutParams(-1, 0, 1));
         status = Ui.text(this, getString(R.string.loading), 13, false); status.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6)); root.addView(status);
         retryRow = Ui.row(this);
@@ -407,7 +410,7 @@ public final class ChatActivity extends FalaiActivity {
     }
     @Override protected void onResume() { super.onResume(); visibleChat = chatId; SentMessageSound.resume(this, chatId); if (presence != null) presence.resume(); if (messageScroll != null) messageScroll.requestAlignment(); if (messages != null) messages.post(this::acknowledgeVisible); }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused && messages != null) messages.post(this::acknowledgeVisible); }
-    @Override protected void onPause() { SentMessageSound.pause(); AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
+    @Override protected void onPause() { dismissQuickReactions(); SentMessageSound.pause(); AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
     @Override protected void onStop() { if (listener != null) { listener.remove(); listener = null; } if (chatListener != null) { chatListener.remove(); chatListener = null; } super.onStop(); }
     private Query query() {
         Query query = Backend.db().collection("chats").document(chatId).collection("messages")
@@ -617,6 +620,8 @@ public final class ChatActivity extends FalaiActivity {
     }
     private void updateSelectionHeader() {
         if (chatHeader == null || adapter == null) return;
+        if (selectedMessages.size() != 1 || deletingSelection) dismissQuickReactions();
+        messages.post(this::updateQuickReactions);
         adapter.setSelected(selectedMessages);
         chatHeader.removeAllViews();
         chatHeader.setTouchDelegate(null);
@@ -635,22 +640,27 @@ public final class ChatActivity extends FalaiActivity {
         if (docs.size() == 1 && canReply(docs.get(0))) selectionButton(R.drawable.ic_message_reply, R.string.reply_message, view -> {
             DocumentSnapshot doc = docs.get(0); clearMessageSelection(); beginReply(doc);
         });
-        if (docs.size() == 1 && !Boolean.TRUE.equals(docs.get(0).getBoolean("deletedForAll"))) {
-            DocumentSnapshot selected = docs.get(0);
+        if (!docs.isEmpty() && docs.stream().noneMatch(doc -> Boolean.TRUE.equals(doc.getBoolean("deletedForAll")))) {
             selectionButton(R.drawable.ic_emoji, R.string.react_message, view -> {
-                DocumentSnapshot doc = loaded.get(selected.getId());
-                if (doc == null || !visible(doc) || HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))) { toast(R.string.selection_changed); return; }
-                String reaction = currentReaction(doc);
-                clearMessageSelection();
+                List<DocumentSnapshot> targets = selectedDocuments();
+                if (targets.isEmpty()) return;
+                String reaction = currentReaction(targets.get(0));
+                for (DocumentSnapshot target : targets) if (!java.util.Objects.equals(reaction, currentReaction(target))) { reaction = null; break; }
                 LinearLayout picker = Ui.row(this); picker.setGravity(Gravity.CENTER);
                 picker.setPadding(Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14));
                 AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.Theme_Falai_SelectionDialog)
                         .setView(picker).setNegativeButton(R.string.cancel, null);
-                if (reaction != null) builder.setNeutralButton(R.string.remove_reaction, (dialog, which) -> saveReaction(doc, null));
+                if (targets.stream().anyMatch(doc -> currentReaction(doc) != null))
+                    builder.setNeutralButton(R.string.remove_reaction, (dialog, which) -> reactToSelection(targets, null));
                 AlertDialog dialog = builder.create();
-                populateReactionPicker(picker, doc, reaction, dialog); dialog.show();
+                clearMessageSelection();
+                populateReactionPicker(picker, reaction, dialog::dismiss, emoji -> reactToSelection(targets, emoji));
+                dialog.show();
             });
-            if (canEditMessage(selected)) selectionButton(R.drawable.ic_edit, R.string.edit_message, view -> {
+        }
+        if (docs.size() == 1 && canEditMessage(docs.get(0))) {
+            DocumentSnapshot selected = docs.get(0);
+            selectionButton(R.drawable.ic_edit, R.string.edit_message, view -> {
                 DocumentSnapshot doc = loaded.get(selected.getId());
                 if (doc == null || !visible(doc) || !canEditMessage(doc)) { toast(R.string.selection_changed); return; }
                 clearMessageSelection(); editSelectedMessage(doc);
@@ -930,7 +940,7 @@ public final class ChatActivity extends FalaiActivity {
         Object current = values instanceof java.util.Map ? ((java.util.Map<?, ?>) values).get(Backend.uid()) : null;
         return current instanceof String ? (String) current : null;
     }
-    private void populateReactionPicker(LinearLayout picker, DocumentSnapshot doc, String current, AlertDialog dialog) {
+    private void populateReactionPicker(LinearLayout picker, String current, Runnable close, java.util.function.Consumer<String> react) {
         for (int index = 0; index < REACTIONS.length; index++) {
             String emoji = REACTIONS[index];
             boolean selected = emoji.equals(current);
@@ -938,13 +948,13 @@ public final class ChatActivity extends FalaiActivity {
             option.setGravity(Gravity.CENTER);
             option.setBackground(new android.graphics.drawable.RippleDrawable(
                     android.content.res.ColorStateList.valueOf(Appearance.ripple(this)),
-                    Ui.shape(this, selected ? R.color.action_green_soft : R.color.card, 24), null));
+                    Ui.shape(this, selected ? R.color.action_green_soft : R.color.message_selection_dialog, 24), null));
             option.setSelected(selected);
             option.setFocusable(true);
             option.setContentDescription(getString(REACTION_NAMES[index]));
             option.setOnClickListener(view -> {
-                dialog.dismiss();
-                saveReaction(doc, selected ? null : emoji);
+                close.run();
+                react.accept(selected ? null : emoji);
             });
             picker.addView(option, new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1));
         }
@@ -956,10 +966,60 @@ public final class ChatActivity extends FalaiActivity {
         more.setFocusable(true);
         more.setContentDescription(getString(R.string.more_reactions));
         more.setOnClickListener(view -> {
-            dialog.dismiss();
-            EmojiPicker.show(this, emoji -> saveReaction(doc, emoji.equals(current) ? null : emoji));
+            close.run();
+            EmojiPicker.show(this, emoji -> react.accept(emoji.equals(current) ? null : emoji));
         });
         picker.addView(more, new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1));
+    }
+    private void reactToSelection(List<DocumentSnapshot> targets, String emoji) {
+        for (DocumentSnapshot selected : targets) {
+            DocumentSnapshot doc = loaded.get(selected.getId());
+            if (doc == null || !visible(doc) || HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))) {
+                toast(R.string.selection_changed); return;
+            }
+        }
+        clearMessageSelection();
+        for (DocumentSnapshot selected : targets) saveReaction(loaded.get(selected.getId()), emoji);
+    }
+    private void dismissQuickReactions() {
+        if (quickReactions != null) quickReactions.dismiss();
+        quickReactions = null; quickReactionKey = null;
+    }
+    private void updateQuickReactions() {
+        if (messages == null || isFinishing() || isDestroyed() || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                || selectedMessages.size() != 1 || deletingSelection || editingMessageId != null) { dismissQuickReactions(); return; }
+        List<DocumentSnapshot> docs = selectedDocuments();
+        if (docs.size() != 1 || Boolean.TRUE.equals(docs.get(0).getBoolean("deletedForAll"))) { dismissQuickReactions(); return; }
+        DocumentSnapshot doc = docs.get(0);
+        RecyclerView.ViewHolder holder = messages.findViewHolderForAdapterPosition(adapter.findPosition(doc.getId()));
+        if (holder == null || !holder.itemView.isShown()) { dismissQuickReactions(); return; }
+        int[] row = new int[2], list = new int[2], header = new int[2];
+        holder.itemView.getLocationInWindow(row); messages.getLocationInWindow(list); chatHeader.getLocationInWindow(header);
+        int top = Math.max(list[1], header[1] + chatHeader.getHeight()) + Ui.dp(this, 4);
+        int bottom = list[1] + messages.getHeight() - Ui.dp(this, 4);
+        int height = Ui.dp(this, 56);
+        if (row[1] + holder.itemView.getHeight() <= top || row[1] >= bottom || bottom - top < height) { dismissQuickReactions(); return; }
+        int width = Math.min(Ui.dp(this, 344), messages.getWidth() - Ui.dp(this, 16));
+        if (width <= 0) return;
+        int x = list[0] + (Backend.uid().equals(doc.getString("senderId")) ? messages.getWidth() - width - Ui.dp(this, 8) : Ui.dp(this, 8));
+        int y = row[1] - height - Ui.dp(this, 6);
+        if (y < top) y = row[1] + holder.itemView.getHeight() + Ui.dp(this, 6);
+        y = Math.max(top, Math.min(y, bottom - height));
+        String current = currentReaction(doc), key = doc.getId() + ":" + current;
+        if (quickReactions == null || !key.equals(quickReactionKey)) {
+            dismissQuickReactions();
+            LinearLayout picker = Ui.row(this); picker.setGravity(Gravity.CENTER);
+            picker.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+            picker.setBackground(Ui.shape(this, R.color.message_selection_dialog, 28));
+            populateReactionPicker(picker, current, this::clearMessageSelection, emoji -> reactToSelection(docs, emoji));
+            quickReactions = new android.widget.PopupWindow(picker, width, height, false);
+            quickReactions.setBackgroundDrawable(Ui.shape(this, R.color.message_selection_dialog, 28));
+            quickReactions.setElevation(Ui.dp(this, 6));
+            quickReactions.setInputMethodMode(android.widget.PopupWindow.INPUT_METHOD_NOT_NEEDED);
+            quickReactions.setOutsideTouchable(false);
+            quickReactionKey = key;
+            quickReactions.showAtLocation(messages, Gravity.TOP | Gravity.LEFT, x, y);
+        } else quickReactions.update(x, y, width, height);
     }
     private void saveReaction(DocumentSnapshot doc, String emoji) {
         if (!reacting.add(doc.getId())) return;

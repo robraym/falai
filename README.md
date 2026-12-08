@@ -164,6 +164,12 @@ Não salva credenciais no projeto. Para conferir apenas o acesso, execute **veri
 
 As versões públicas usam somente dois números separados por ponto: `1.2`, `1.3`, `2.0`. O `versionCode` continua independente e crescente para permitir atualizar os APKs já instalados.
 
+### Novidades e histórico de versões
+
+A partir da versão 2.1, as novidades aparecem na primeira abertura da versão e continuam disponíveis em **Configurações → Atualização do aplicativo → Histórico de versões**, mesmo sem internet. Após fechar a apresentação, ela não se repete em cada abertura ou recompilação da mesma versão pública.
+
+O registro é `app/src/main/assets/release-history.json`: adicione uma entrada por versão, com data, categorias e alterações, preservando as anteriores. Esse arquivo integra o APK e também fornece o texto da publicação no GitHub Releases. A tarefa `publicarAtualizacao` recusa publicar uma versão sem sua entrada correspondente. O histórico começa em 2.1; versões antigas não recebem descrições reconstruídas sem registro.
+
 O repositório atual é `robraym/falai`. APKs antigos consultavam `robraym/falei` com redirecionamentos desativados; como a API antiga agora retorna HTTP 301, precisam receber uma atualização manual para migrar o endereço. Instale o novo APK sobre o anterior, preservando a assinatura. Downloads já iniciados no endereço antigo continuam sendo aceitos pelo aplicativo atualizado.
 
 A atualização abre em tela inteira, com Falai centralizado, brilho suave na cor configurada e ação principal na parte inferior. Versão, estado e progresso aparecem sem cartões internos. Respeita o tema claro/escuro e a cor escolhida no aplicativo.

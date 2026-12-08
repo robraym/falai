@@ -409,4 +409,8 @@
     <string name="pessoa_about_daily">Uma frase de Fernando Pessoa por dia, pelo horário de Brasília. Desative para escrever um recado manual.</string>
     <string name="pessoa_about_hint">Escreva o recado do Fernando Pessoa</string>
     <string name="pessoa_about_invalid">Escreva um recado de até 139 caracteres.</string>
+    <string name="release_whats_new">Novidades</string>
+    <string name="release_history">Histórico de versões</string>
+    <string name="release_heading">Falai %1$s</string>
+    <string name="release_continue">Continuar</string>
 </resources>

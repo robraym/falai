@@ -86,6 +86,18 @@ public final class MainActivity extends FalaiActivity {
     private final MessageSoundPicker messageSounds = new MessageSoundPicker(this);
     private final PessoaController pessoa = new PessoaController(this);
     private AppUpdateController appUpdates;
+    private boolean releaseAnnouncementOpen;
+
+    @Override protected void onPostResume() {
+        super.onPostResume();
+        if (!releaseAnnouncementOpen && !selectingContact && !getIntent().hasExtra("chatId")
+                && !getIntent().hasExtra("appUpdate") && ReleaseHistory.needsAnnouncement(this)) {
+            releaseAnnouncementOpen = true;
+            getWindow().getDecorView().post(() -> {
+                if (!isFinishing() && !isDestroyed()) ReleaseHistory.show(this, true);
+            });
+        }
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
