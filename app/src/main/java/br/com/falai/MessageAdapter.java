@@ -59,9 +59,10 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
     private void selectionBackground(Holder holder, int position) {
         DocumentSnapshot doc = items.get(position).message;
         holder.itemView.setAlpha(editingId == null || (doc != null && editingId.equals(doc.getId())) ? 1f : 0.3f);
-        holder.itemView.setBackgroundColor(doc != null && selected.contains(doc.getId())
-                ? holder.itemView.getContext().getColor(R.color.message_selection_highlight)
-                : android.graphics.Color.TRANSPARENT);
+        boolean active = doc != null && selected.contains(doc.getId());
+        holder.itemView.setForeground(active ? new android.graphics.drawable.ColorDrawable(
+                androidx.core.graphics.ColorUtils.setAlphaComponent(Appearance.primary(holder.itemView.getContext()),
+                        Appearance.dark(holder.itemView.getContext()) ? 80 : 64)) : null);
     }
     void animateNewOutgoing(String id) { animateOutgoing.add(id); }
     private boolean includeNotices = true;
@@ -161,7 +162,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
                     TextView label = (TextView) bubble.getChildAt(0); label.setText(text);
                     label.setContentDescription(content + " " + time + " " + context.getString(status == 3 ? R.string.message_read : status == 2 ? R.string.message_delivered : R.string.message_sent));
                     android.view.View.OnLongClickListener hold = view -> { actions.accept(doc); return true; };
-                    label.setOnLongClickListener(hold); bubble.setOnLongClickListener(hold); bubble.setOnClickListener(null);
+                    label.setOnLongClickListener(hold); bubble.setOnLongClickListener(hold); root.setOnLongClickListener(hold); bubble.setOnClickListener(null);
                     holder.bubble = bubble; return;
                 }
             }
@@ -171,6 +172,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
     @Override public void onBindViewHolder(@NonNull Holder holder, int position) {
         selectionBackground(holder, position);
         LinearLayout root = (LinearLayout) holder.itemView; android.content.Context c = root.getContext(); root.removeAllViews();
+        root.setOnLongClickListener(null);
         if (holder.entrance != null) { holder.entrance.cancel(); holder.entrance = null; }
         ViewGroup.LayoutParams rootSize = root.getLayoutParams(); rootSize.height = ViewGroup.LayoutParams.WRAP_CONTENT; root.setLayoutParams(rootSize);
         holder.bubble = null;
@@ -314,7 +316,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         }
         message.setContentDescription(content + " " + time + (mine ? " " + c.getString(status == 3 ? R.string.message_read : status == 2 ? R.string.message_delivered : R.string.message_sent) : ""));
         android.view.View.OnLongClickListener hold = view -> { actions.accept(doc); return true; };
-        message.setOnLongClickListener(hold); bubble.setOnLongClickListener(hold);
+        message.setOnLongClickListener(hold); bubble.setOnLongClickListener(hold); root.setOnLongClickListener(hold);
         LinearLayout.LayoutParams bubbleParams = new LinearLayout.LayoutParams(-2, -2);
         bubbleParams.gravity = mine ? Gravity.END : Gravity.START;
         if (mine) bubbleParams.leftMargin = Ui.dp(c, 40); else bubbleParams.rightMargin = Ui.dp(c, 40);
