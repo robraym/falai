@@ -19,9 +19,13 @@ public final class ChatViewModel extends AndroidViewModel {
     private String owner;
     public ChatViewModel(@NonNull Application application) { super(application); }
     void init(String chatId) { if (this.chatId == null) { this.chatId = chatId; owner = Backend.uid();
+        ChatDrafts.Draft saved = ChatDrafts.read(getApplication(), owner, chatId);
+        if (saved != null) { draft = saved.text; reply = saved.reply; }
         if (!owner.isEmpty() && !OutgoingQueue.items(getApplication(), owner, chatId).isEmpty()) OutgoingQueue.schedule(getApplication(), owner, chatId);
     } }
-    void changed() { changes.setValue(changes.getValue() + 1); }
+    void saveDraft() { ChatDrafts.save(getApplication(), owner, chatId, draft, reply); }
+    void setDraft(String text) { draft = text; saveDraft(); }
+    void changed() { saveDraft(); changes.setValue(changes.getValue() + 1); }
     void sendText() {
         if (busy || pendingId != null) return;
         java.util.regex.Matcher gifs = java.util.regex.Pattern.compile("\\[GIF:[a-z_]+\\]").matcher(draft);

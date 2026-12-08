@@ -282,6 +282,7 @@ public final class ChatActivity extends FalaiActivity {
         composer.setBackgroundColor(android.graphics.Color.TRANSPARENT); composer.setMinHeight(Ui.dp(this, 48));
         composer.setGravity(Gravity.CENTER_VERTICAL | Gravity.START); composer.setPadding(Ui.dp(this, 6), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
         composer.setText(model.draft); GifDraftSpan.apply(this, composer.getText());
+        composer.setSelection(composer.length());
         inputBar.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
         sendButton = new ComposerActionButton(this);
         sendButton.setOnClickListener(v -> {
@@ -302,7 +303,7 @@ public final class ChatActivity extends FalaiActivity {
         composer.setOnClickListener(view -> closeEmojiPanel());
         composer.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            public void onTextChanged(CharSequence s, int start, int before, int count) { if (editingMessageId == null) { model.draft = s.toString(); presence.changed(s.length() > 0); } updateComposerAction(); }
+            public void onTextChanged(CharSequence s, int start, int before, int count) { if (editingMessageId == null) { model.setDraft(s.toString()); presence.changed(s.length() > 0); } updateComposerAction(); }
             public void afterTextChanged(android.text.Editable s) { GifDraftSpan.apply(ChatActivity.this, s); }
         });
         model.changes.observe(this, ignored -> { updateSendState(); if (messageScroll != null) renderMessages(); });
@@ -410,7 +411,7 @@ public final class ChatActivity extends FalaiActivity {
     }
     @Override protected void onResume() { super.onResume(); visibleChat = chatId; SentMessageSound.resume(this, chatId); if (presence != null) presence.resume(); if (messageScroll != null) messageScroll.requestAlignment(); if (messages != null) messages.post(this::acknowledgeVisible); }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused && messages != null) messages.post(this::acknowledgeVisible); }
-    @Override protected void onPause() { dismissQuickReactions(); SentMessageSound.pause(); AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
+    @Override protected void onPause() { if (model != null) model.saveDraft(); dismissQuickReactions(); SentMessageSound.pause(); AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
     @Override protected void onStop() { if (listener != null) { listener.remove(); listener = null; } if (chatListener != null) { chatListener.remove(); chatListener = null; } super.onStop(); }
     private Query query() {
         Query query = Backend.db().collection("chats").document(chatId).collection("messages")
@@ -1175,10 +1176,10 @@ public final class ChatActivity extends FalaiActivity {
             return;
         }
         if (model.busy) { toast(R.string.sending); return; }
-        if (model.pendingId != null || !model.draft.trim().isEmpty()) {
+        if (model.pendingId != null) {
             new AlertDialog.Builder(this).setMessage(R.string.draft_discard).setNegativeButton(R.string.cancel, null)
                     .setPositiveButton(R.string.discard, (dialog, which) -> { model.discard(); finish(); }).show();
-        } else finish();
+        } else { model.saveDraft(); finish(); }
     }
     @Override protected void onSaveInstanceState(@NonNull Bundle out) {
         super.onSaveInstanceState(out); if (model == null) return;

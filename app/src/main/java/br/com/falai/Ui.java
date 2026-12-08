@@ -189,7 +189,7 @@ final class Ui {
             when.setPadding(dp(c, 8), 0, 0, 0); preview.addView(when, new LinearLayout.LayoutParams(-2, -2));
             if (unread != 0) when.setTextColor(Appearance.primary(c));
             labels.addView(preview, new LinearLayout.LayoutParams(-1, -2));
-        } else { sub.setMaxLines(2); labels.addView(sub); }
+        } else { if (!chatId.isEmpty()) sub.setSingleLine(true); else sub.setMaxLines(2); labels.addView(sub); }
         row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         if (unread != 0) {
             TextView badge = text(c, unread < 0 ? "•" : unread > 99 ? "99+" : Integer.toString(unread), 11, true);

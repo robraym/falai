@@ -265,6 +265,8 @@
     <string name="message_channel">Mensagens</string>
     <string name="new_message">Você recebeu uma nova mensagem.</string>
     <string name="draft_discard">Descartar a mensagem pendente e sair da conversa?</string>
+    <string name="draft_label">Rascunho:</string>
+    <string name="draft_reply">Resposta</string>
     <string name="error_chat_loading">Não foi possível carregar as mensagens.</string>
     <string name="search_messages">Pesquisar mensagens</string>
     <string name="search_loaded_results">%1$d resultado(s) nas mensagens carregadas. Carregue mensagens anteriores para buscar mais.</string>

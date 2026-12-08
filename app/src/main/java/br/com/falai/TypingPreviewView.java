@@ -11,6 +11,7 @@ import com.google.firebase.firestore.MetadataChanges;
 /** Listens only while this conversation row is visible; restores the preview on expiry. */
 final class TypingPreviewView extends AppCompatTextView {
     private final String chatId, otherUid, preview;
+    private final ChatDrafts.Draft draft;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ListenerRegistration listener;
     private View checks;
@@ -18,10 +19,21 @@ final class TypingPreviewView extends AppCompatTextView {
     private final Runnable expire = () -> showTyping(false);
     TypingPreviewView(Context context, String chatId, String otherUid, String preview) {
         super(context); this.chatId = chatId; this.otherUid = otherUid; this.preview = preview;
+        draft = ChatDrafts.read(context, Backend.uid(), chatId);
         setTextSize(13); showTyping(false);
     }
-    void setChecks(View view) { checks = view; checks.setVisibility(typing ? GONE : VISIBLE); }
+    void setChecks(View view) { checks = view; checks.setVisibility(typing || draft != null ? GONE : VISIBLE); }
     private void showTyping(boolean active) {
+        if (draft != null) {
+            typing = false;
+            String prefix = getContext().getString(R.string.draft_label);
+            android.text.SpannableString text = new android.text.SpannableString(prefix + " " + draft.preview(getContext()));
+            text.setSpan(new android.text.style.ForegroundColorSpan(getContext().getColor(R.color.message_selection_accent)), 0, prefix.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, prefix.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            setText(text); setTextColor(getContext().getColor(R.color.text_secondary));
+            if (checks != null) checks.setVisibility(GONE);
+            return;
+        }
         typing = active;
         setText(active ? getContext().getString(R.string.typing) : MessageFormatting.display(GifCatalog.preview(getContext(), preview)));
         setTextColor(active ? Appearance.primary(getContext()) : getContext().getColor(R.color.text_secondary));

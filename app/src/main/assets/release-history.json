@@ -40,6 +40,14 @@
           ]
         },
         {
+          "title": "Rascunhos",
+          "items": [
+            "Texto, emojis, GIFs preparados no campo e respostas ficam salvos por conversa ao sair, inclusive ao fechar o aplicativo.",
+            "A lista mostra Rascunho: em verde, seguido do conteúdo ainda não enviado, sem checks de envio.",
+            "Conversas com rascunho aparecem primeiro; ao voltar, o conteúdo é restaurado no campo. Apagar o conteúdo ou enviá-lo remove a indicação."
+          ]
+        },
+        {
           "title": "Atualizações",
           "items": [
             "Tela de novidades apresentada na primeira abertura de uma nova versão.",

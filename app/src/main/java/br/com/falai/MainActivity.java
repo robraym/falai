@@ -371,6 +371,7 @@ public final class MainActivity extends FalaiActivity {
         };
         java.util.function.Consumer<List<DocumentSnapshot>> display = docs -> {
             long retentionCutoff = HistoryRetention.cutoff(this);
+            Map<String, Long> draftTimes = new java.util.HashMap<>();
             allRows.clear(); archivedIds.clear(); int unreadArchived = 0;
             for (DocumentSnapshot chat : docs) {
                 boolean archived = isArchived(chat);
@@ -406,9 +407,16 @@ public final class MainActivity extends FalaiActivity {
                 if (!cleared && lastExpiry != null && lastExpiry.toDate().getTime() <= System.currentTimeMillis()) {
                     preview = getString(R.string.timer_message_expired); dateTime = ""; checks = 0;
                 }
+                ChatDrafts.Draft draft = ChatDrafts.read(this, Backend.uid(), chat.getId());
+                if (draft != null) {
+                    preview = getString(R.string.draft_label) + " " + draft.preview(this);
+                    dateTime = lastMessageDateTime(new java.util.Date(draft.updatedAt)); checks = 0;
+                    draftTimes.put(chat.getId(), draft.updatedAt);
+                }
                 allRows.add(new RowsAdapter.Row(chat.getId(), name, preview == null || preview.isEmpty() ? getString(R.string.new_conversation) : preview, dateTime, other, () -> ChatActivity.open(this, chat.getId(), name, other.equals(Backend.uid())), () -> chatActions(chat.getId()), checks, false, unread));
                 if (archived) { archivedIds.add(chat.getId()); if (unread != 0) unreadArchived++; }
             }
+            allRows.sort((first, second) -> Long.compare(draftTimes.getOrDefault(second.key, 0L), draftTimes.getOrDefault(first.key, 0L)));
             archiveCount.setText(unreadArchived == 0 ? "" : String.valueOf(unreadArchived));
             filter.run();
         };
@@ -466,7 +474,7 @@ public final class MainActivity extends FalaiActivity {
             new AlertDialog.Builder(this).setMessage(clear ? R.string.clear_chat_question : R.string.delete_chat_question).setNegativeButton(R.string.cancel, null).setPositiveButton(clear ? R.string.clear_chat : R.string.delete_chat, (confirmation, button) ->
                 Backend.call(clear ? "clearConversation" : "deleteConversation", Backend.data("chatId", id)).addOnCompleteListener(this, task -> {
                     if (task.isSuccessful()) {
-                        if (!clear) { if (lastMessage != null) chatState.locallyCleared.put(id, lastMessage); cachedChats.removeIf(doc -> doc.getId().equals(id)); }
+                        if (!clear) { ChatDrafts.clear(this, Backend.uid(), id); if (lastMessage != null) chatState.locallyCleared.put(id, lastMessage); cachedChats.removeIf(doc -> doc.getId().equals(id)); }
                         showHome(0);
                     }
                     else toast(Backend.error(this, task.getException()));
