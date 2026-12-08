@@ -44,6 +44,13 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
     private final List<Item> items = new ArrayList<>();
     private final java.util.Set<String> animateOutgoing = new java.util.HashSet<>();
     private String editingId;
+    private final java.util.Set<String> pendingDeletions = new java.util.HashSet<>();
+    void setPendingDeletions(java.util.Set<String> ids) {
+        java.util.Set<String> changed = new java.util.HashSet<>(pendingDeletions); changed.addAll(ids);
+        java.util.Set<String> unchanged = new java.util.HashSet<>(pendingDeletions); unchanged.retainAll(ids); changed.removeAll(unchanged);
+        pendingDeletions.clear(); pendingDeletions.addAll(ids);
+        for (int i = 0; i < items.size(); i++) if (items.get(i).message != null && changed.contains(items.get(i).message.getId())) notifyItemChanged(i);
+    }
     void setEditing(String id) {
         if (java.util.Objects.equals(editingId, id)) return;
         editingId = id;
@@ -228,7 +235,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         }
         LinearLayout bubble = Ui.column(c); bubble.setPadding(Ui.dp(c, mine ? 11 : 17), Ui.dp(c, 7), Ui.dp(c, mine ? 17 : 11), Ui.dp(c, 7)); bubble.setBackground(new MessageBubble(c, mine));
         holder.bubble = bubble;
-        boolean deleted = Boolean.TRUE.equals(doc.getBoolean("deletedForAll"));
+        boolean deleted = pendingDeletions.contains(doc.getId()) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"));
         String replyId = doc.getString("reply.messageId");
         if (!deleted && replyId != null) {
             boolean quotedMine = uid.equals(doc.getString("reply.senderId"));

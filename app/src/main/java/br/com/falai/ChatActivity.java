@@ -39,6 +39,10 @@ public final class ChatActivity extends FalaiActivity {
     private ChatViewModel model;
     private EditText composer;
     private LinearLayout composerRow, retryRow, replyPreview;
+    private LinearLayout deletionUndoHost;
+    private java.util.Set<String> pendingDeletionIds = new java.util.HashSet<>();
+    private final android.os.Handler deletionHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable refreshDeletionUndo = this::refreshPendingDeletions;
     private LinearLayout emojiPanelHost;
     private android.widget.ImageButton emojiButton;
     private android.widget.ImageButton sendButton;
@@ -249,6 +253,7 @@ public final class ChatActivity extends FalaiActivity {
         replyPreview.setGravity(Gravity.CENTER_VERTICAL);
         replyPreview.setVisibility(View.GONE);
         root.addView(replyPreview);
+        deletionUndoHost = Ui.column(this); root.addView(deletionUndoHost);
         composerRow = Ui.row(this); composerRow.setGravity(Gravity.BOTTOM); composerRow.setBaselineAligned(false);
         composerRow.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
         inputBar = Ui.row(this); inputBar.setGravity(Gravity.BOTTOM); inputBar.setBaselineAligned(false);
@@ -409,10 +414,10 @@ public final class ChatActivity extends FalaiActivity {
         status.setVisibility(View.VISIBLE);
         status.setText(R.string.error_chat_loading);
     }
-    @Override protected void onResume() { super.onResume(); visibleChat = chatId; SentMessageSound.resume(this, chatId); if (presence != null) presence.resume(); if (messageScroll != null) messageScroll.requestAlignment(); if (messages != null) messages.post(this::acknowledgeVisible); }
+    @Override protected void onResume() { super.onResume(); visibleChat = chatId; SentMessageSound.resume(this, chatId); if (presence != null) presence.resume(); if (messageScroll != null) messageScroll.requestAlignment(); if (messages != null) { messages.post(this::acknowledgeVisible); refreshPendingDeletions(); } }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused && messages != null) messages.post(this::acknowledgeVisible); }
     @Override protected void onPause() { if (model != null) model.saveDraft(); dismissQuickReactions(); SentMessageSound.pause(); AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
-    @Override protected void onStop() { if (listener != null) { listener.remove(); listener = null; } if (chatListener != null) { chatListener.remove(); chatListener = null; } super.onStop(); }
+    @Override protected void onStop() { deletionHandler.removeCallbacks(refreshDeletionUndo); if (listener != null) { listener.remove(); listener = null; } if (chatListener != null) { chatListener.remove(); chatListener = null; } super.onStop(); }
     private Query query() {
         Query query = Backend.db().collection("chats").document(chatId).collection("messages")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
@@ -511,6 +516,7 @@ public final class ChatActivity extends FalaiActivity {
         messages.post(this::acknowledgeVisible);
     }
     private void renderMessages() {
+        refreshPendingDeletions();
         if (editToRestore != null && loaded.containsKey(editToRestore.getString("id"))) {
             Bundle saved = editToRestore; editToRestore = null;
             DocumentSnapshot doc = loaded.get(saved.getString("id"));
@@ -565,6 +571,7 @@ public final class ChatActivity extends FalaiActivity {
                 && capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
     @Override protected void onDestroy() {
+        deletionHandler.removeCallbacks(refreshDeletionUndo);
         if (model != null) model.onNewOutgoing = null;
         if (outgoingReceiverRegistered) unregisterReceiver(outgoingReceiver);
         if (messageScroll != null) messageScroll.close();
@@ -592,7 +599,7 @@ public final class ChatActivity extends FalaiActivity {
         }
     }
     private void messageActions(DocumentSnapshot doc) {
-        if (editingMessageId != null || deletingSelection || HistoryRetention.expired(doc) || !visible(doc)) return;
+        if (pendingDeletionIds.contains(doc.getId()) || editingMessageId != null || deletingSelection || HistoryRetention.expired(doc) || !visible(doc)) return;
         if (selectedMessages.isEmpty()) { closeEmojiPanel(); AudioMessageView.stopAll(); }
         if (!selectedMessages.remove(doc.getId())) selectedMessages.add(doc.getId());
         updateSelectionHeader();
@@ -608,6 +615,7 @@ public final class ChatActivity extends FalaiActivity {
     }
     private void clearMessageSelection() { selectedMessages.clear(); updateSelectionHeader(); }
     private boolean canEditMessage(DocumentSnapshot doc) {
+        if (pendingDeletionIds.contains(doc.getId())) return false;
         String kind = doc.getString("kind");
         return Backend.uid().equals(doc.getString("senderId")) && canCopyMessage(doc)
                 && !"nudge".equals(kind) && !"image".equals(kind) && !"audio".equals(kind);
@@ -715,14 +723,59 @@ public final class ChatActivity extends FalaiActivity {
         button.setOnClickListener(view -> action.run());
         content.addView(button, new LinearLayout.LayoutParams(-1, -2));
     }
+    private void refreshPendingDeletions() {
+        if (deletionUndoHost == null || adapter == null || !Backend.ready() || Backend.uid().isEmpty()) return;
+        if (!getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return;
+        deletionHandler.removeCallbacks(refreshDeletionUndo);
+        String owner = Backend.uid();
+        if (PendingDeletion.reconcile(this, owner, chatId, loaded) > 0) toast(R.string.selection_partial_failure);
+        pendingDeletionIds = PendingDeletion.pendingIds(this, owner, chatId);
+        adapter.setPendingDeletions(pendingDeletionIds);
+        deletionUndoHost.removeAllViews();
+        long now = System.currentTimeMillis(), nextDeadline = Long.MAX_VALUE;
+        for (org.json.JSONObject job : PendingDeletion.items(this, owner, chatId)) {
+            long deadline = job.optLong("deadline");
+            if (!"pending".equals(job.optString("status")) || deadline <= now) continue;
+            org.json.JSONArray targets = job.optJSONArray("targets");
+            if (targets == null || targets.length() == 0) continue;
+            nextDeadline = Math.min(nextDeadline, deadline);
+            LinearLayout bar = Ui.row(this); bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+            bar.setBackground(Ui.shape(this, R.color.message_selection_dialog, 16));
+            TextView label = Ui.text(this, getResources().getQuantityString(R.plurals.undo_delete_notice, targets.length(), targets.length()), 14, false);
+            label.setTextColor(getColor(R.color.message_selection_text));
+            bar.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView undo = Ui.text(this, getString(R.string.undo_delete), 14, true);
+            undo.setTextColor(getColor(R.color.message_selection_accent));
+            undo.setGravity(Gravity.CENTER); undo.setMinHeight(Ui.dp(this, 48));
+            undo.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
+            undo.setFocusable(true); undo.setContentDescription(getString(R.string.undo_delete_description));
+            undo.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Appearance.ripple(this)), null, Ui.shape(this, R.color.message_selection_dialog, 12)));
+            String jobId = job.optString("id");
+            undo.setOnClickListener(view -> {
+                if (!PendingDeletion.undo(this, owner, jobId, System.currentTimeMillis())) toast(R.string.undo_delete_expired);
+                refreshPendingDeletions();
+            });
+            bar.addView(undo, new LinearLayout.LayoutParams(-2, -2));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = Ui.dp(this, 4); params.bottomMargin = Ui.dp(this, 4);
+            deletionUndoHost.addView(bar, params);
+        }
+        deletionUndoHost.setVisibility(deletionUndoHost.getChildCount() == 0 ? View.GONE : View.VISIBLE);
+        if (nextDeadline != Long.MAX_VALUE) deletionHandler.postDelayed(refreshDeletionUndo, Math.max(1, nextDeadline - now + 1));
+    }
     private void performSelectedDeletion(List<DocumentSnapshot> docs, String scope) {
         if (deletingSelection) return;
                 for (DocumentSnapshot doc : docs) {
                     DocumentSnapshot current = loaded.get(doc.getId());
-                    if (current == null || !visible(current) || HistoryRetention.expired(current)
+                    if (current == null || pendingDeletionIds.contains(doc.getId()) || !visible(current) || HistoryRetention.expired(current)
                             || ("all".equals(scope) && (!Backend.uid().equals(current.getString("senderId")) || Boolean.TRUE.equals(current.getBoolean("deletedForAll"))))) {
                         toast(R.string.selection_changed); return;
                     }
+                }
+                if ("all".equals(scope)) {
+                    if (PendingDeletion.stage(this, Backend.uid(), chatId, docs) == null) { toast(R.string.selection_partial_failure); return; }
+                    AudioMessageView.stopAll(); clearMessageSelection(); refreshPendingDeletions(); return;
                 }
                 deletingSelection = true; updateSelectionHeader();
                 String owner = Backend.uid(); java.util.Set<String> failed = new java.util.LinkedHashSet<>();
@@ -841,6 +894,7 @@ public final class ChatActivity extends FalaiActivity {
                 });
     }
     private boolean canCopyMessage(DocumentSnapshot doc) {
+        if (pendingDeletionIds.contains(doc.getId())) return false;
         if (HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))) return false;
         String kind = doc.getString("kind"), content = doc.getString("text");
         return (kind == null || kind.isEmpty() || "message".equals(kind))
@@ -903,7 +957,7 @@ public final class ChatActivity extends FalaiActivity {
                 .showSoftInput(composer, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
     }
     private boolean canReply(DocumentSnapshot doc) {
-        return model.pendingId == null && !Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))
+        return !pendingDeletionIds.contains(doc.getId()) && model.pendingId == null && !Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))
                 && !HistoryRetention.expired(doc);
     }
     private void renderReplyPreview() {

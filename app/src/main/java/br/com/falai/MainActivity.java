@@ -46,6 +46,7 @@ public final class MainActivity extends FalaiActivity {
     private View conversationsSplash;
     private TextView messageSoundSummary;
     private ListenerRegistration chatsListener;
+    private ChatPreviewResolver chatPreviews;
     private ListenerRegistration defaultTimerListener;
     private String defaultTimerOwner = "";
     private String email = "", profileName = "";
@@ -65,6 +66,7 @@ public final class MainActivity extends FalaiActivity {
         final List<DocumentSnapshot> documents = new ArrayList<>();
         final Map<String, com.google.firebase.Timestamp> locallyCleared = new java.util.HashMap<>(); String owner = "";
         final Map<String, Boolean> archiveOverrides = new java.util.HashMap<>();
+        final Map<String, ChatPreviewResolver.Result> previews = new java.util.HashMap<>();
     }
     private ConversationState chatState;
     private List<DocumentSnapshot> cachedChats;
@@ -130,7 +132,7 @@ public final class MainActivity extends FalaiActivity {
     @Override protected void onDestroy() {
         if (googleCancellation != null) googleCancellation.cancel(); super.onDestroy();
     }
-    private void detach() { retentionRefresh = null; if (chatsListener != null) { chatsListener.remove(); chatsListener = null; } }
+    private void detach() { retentionRefresh = null; if (chatPreviews != null) { chatPreviews.close(); chatPreviews = null; } if (chatsListener != null) { chatsListener.remove(); chatsListener = null; } }
     private void observeContacts() {
         if (!observingContacts && ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
             getContentResolver().registerContentObserver(android.provider.ContactsContract.Data.CONTENT_URI, true, contactsObserver); observingContacts = true;
@@ -332,7 +334,8 @@ public final class MainActivity extends FalaiActivity {
         list.setClipToPadding(false); list.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 9)); parent.addView(list, new LinearLayout.LayoutParams(-1, 0, 1)); return list;
     }
     private void showChats() {
-        if (!chatState.owner.equals(Backend.uid())) { cachedChats.clear(); chatState.locallyCleared.clear(); chatState.archiveOverrides.clear(); chatState.owner = Backend.uid(); }
+        if (!chatState.owner.equals(Backend.uid())) { cachedChats.clear(); chatState.locallyCleared.clear(); chatState.archiveOverrides.clear(); chatState.previews.clear(); chatState.owner = Backend.uid(); }
+        chatPreviews = new ChatPreviewResolver(Backend.uid(), chatState.previews, () -> { if (retentionRefresh != null) retentionRefresh.run(); });
         FrameLayout area = new FrameLayout(this); body.addView(area, new LinearLayout.LayoutParams(-1, -1));
         LinearLayout content = Ui.column(this); area.addView(content, new FrameLayout.LayoutParams(-1, -1));
         int current = generation; TextView state = Ui.text(this, getString(R.string.loading), 14, false); state.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), 0, Ui.dp(this, 12)); content.addView(state);
@@ -371,6 +374,7 @@ public final class MainActivity extends FalaiActivity {
         };
         java.util.function.Consumer<List<DocumentSnapshot>> display = docs -> {
             long retentionCutoff = HistoryRetention.cutoff(this);
+            java.util.Set<String> previewsNeeded = new java.util.HashSet<>();
             Map<String, Long> draftTimes = new java.util.HashMap<>();
             allRows.clear(); archivedIds.clear(); int unreadArchived = 0;
             for (DocumentSnapshot chat : docs) {
@@ -407,6 +411,21 @@ public final class MainActivity extends FalaiActivity {
                 if (!cleared && lastExpiry != null && lastExpiry.toDate().getTime() <= System.currentTimeMillis()) {
                     preview = getString(R.string.timer_message_expired); dateTime = ""; checks = 0;
                 }
+                if (!cleared && previewHidden != null && previewHidden.contains(Backend.uid())) {
+                    previewsNeeded.add(chat.getId());
+                    ChatPreviewResolver.Result resolved = chatPreviews.resolve(chat, cutoff, retentionCutoff);
+                    DocumentSnapshot message = resolved == null ? null : resolved.message;
+                    preview = resolved == null ? getString(R.string.loading) : getString(R.string.new_conversation);
+                    dateTime = ""; checks = 0;
+                    if (message != null && ChatPreviewResolver.visible(message.getData(), Backend.uid(), cutoff, retentionCutoff, System.currentTimeMillis())) {
+                        boolean deleted = Boolean.TRUE.equals(message.getBoolean("deletedForAll"));
+                        boolean mine = Backend.uid().equals(message.getString("senderId"));
+                        preview = deleted ? getString(R.string.message_deleted) : "nudge".equals(message.getString("kind"))
+                                ? getString(mine ? R.string.nudge_sent : R.string.nudge_received) : message.getString("text");
+                        dateTime = lastMessageDateTime(message.getTimestamp("createdAt").toDate());
+                        checks = mine ? message.getTimestamp("readAt") != null ? 3 : message.getTimestamp("deliveredAt") != null ? 2 : 1 : 0;
+                    }
+                }
                 ChatDrafts.Draft draft = ChatDrafts.read(this, Backend.uid(), chat.getId());
                 if (draft != null) {
                     preview = getString(R.string.draft_label) + " " + draft.preview(this);
@@ -417,6 +436,7 @@ public final class MainActivity extends FalaiActivity {
                 if (archived) { archivedIds.add(chat.getId()); if (unread != 0) unreadArchived++; }
             }
             allRows.sort((first, second) -> Long.compare(draftTimes.getOrDefault(second.key, 0L), draftTimes.getOrDefault(first.key, 0L)));
+            chatPreviews.retain(previewsNeeded);
             archiveCount.setText(unreadArchived == 0 ? "" : String.valueOf(unreadArchived));
             filter.run();
         };

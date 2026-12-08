@@ -1,6 +1,35 @@
 {
   "releases": [
     {
+      "version": "2.2",
+      "date": "08/12/2026",
+      "sections": [
+        {
+          "title": "Rascunhos",
+          "items": [
+            "Texto, emojis, GIFs preparados no campo e respostas ficam salvos por conversa ao sair, inclusive ao fechar o aplicativo.",
+            "A lista mostra Rascunho: em verde, seguido do conteúdo ainda não enviado, sem checks de envio.",
+            "Conversas com rascunho aparecem primeiro; ao voltar, o conteúdo é restaurado no campo. Apagar o conteúdo ou enviá-lo remove a indicação."
+          ]
+        },
+        {
+          "title": "Prévia das conversas",
+          "items": [
+            "Ao apagar a última mensagem só para você, a lista passa a mostrar a última mensagem que ainda está visível na conversa, com o horário e os checks correspondentes.",
+            "Avisos de mensagem apagada que também foram removidos, mensagens vencidas e conteúdos anteriores à limpeza não reaparecem na prévia."
+          ]
+        },
+        {
+          "title": "Desfazer exclusão",
+          "items": [
+            "Ao apagar para todos, o botão Desfazer fica disponível por 5 segundos, inclusive para várias mensagens selecionadas.",
+            "A exclusão só é enviada ao servidor após esse prazo. Durante a espera, a outra pessoa ainda pode ver a mensagem.",
+            "Sair da conversa ou girar o aparelho não reinicia o prazo. Fotos e áudios só são removidos após a confirmação da exclusão."
+          ]
+        }
+      ]
+    },
+    {
       "version": "2.1",
       "date": "08/12/2026",
       "sections": [
@@ -37,14 +66,6 @@
             "Ao selecionar uma mensagem, uma barra de emojis aparece junto dela para reagir mais rápido.",
             "O botão de reação continua disponível no cabeçalho, inclusive com várias mensagens selecionadas, para aplicar o emoji a todas.",
             "O botão + abre outros emojis; tocar novamente na reação escolhida permite removê-la."
-          ]
-        },
-        {
-          "title": "Rascunhos",
-          "items": [
-            "Texto, emojis, GIFs preparados no campo e respostas ficam salvos por conversa ao sair, inclusive ao fechar o aplicativo.",
-            "A lista mostra Rascunho: em verde, seguido do conteúdo ainda não enviado, sem checks de envio.",
-            "Conversas com rascunho aparecem primeiro; ao voltar, o conteúdo é restaurado no campo. Apagar o conteúdo ou enviá-lo remove a indicação."
           ]
         },
         {
