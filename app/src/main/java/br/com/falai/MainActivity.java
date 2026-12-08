@@ -610,8 +610,8 @@ public final class MainActivity extends FalaiActivity {
         compactSettingsRow(appUpdate); general.addView(appUpdate);
     }
     void compactSettingsRow(LinearLayout row) {
-        row.setMinimumHeight(Ui.dp(this, 64));
-        row.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        row.setMinimumHeight(Ui.dp(this, 54));
+        row.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
         LinearLayout labels = (LinearLayout) row.getChildAt(1);
         TextView title = (TextView) labels.getChildAt(0); title.setTextSize(16);
         title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL);
@@ -620,7 +620,7 @@ public final class MainActivity extends FalaiActivity {
     }
     private void addProfileSummary(LinearLayout contents) {
         LinearLayout profile = Ui.column(this); profile.setGravity(Gravity.CENTER_HORIZONTAL);
-        profile.setPadding(Ui.dp(this, 8), Ui.dp(this, 28), Ui.dp(this, 8), Ui.dp(this, 6));
+        profile.setPadding(Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 4));
         AvatarView avatar = new AvatarView(this); avatar.load(Backend.uid(), profileName);
         profile.addView(avatar, new LinearLayout.LayoutParams(Ui.dp(this, 82), Ui.dp(this, 82)));
         ProfileNameView name = new ProfileNameView(this); name.setTextSize(22); name.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
@@ -636,7 +636,6 @@ public final class MainActivity extends FalaiActivity {
     private void showAppUpdate() {
         if (appUpdates.openExisting()) return;
         AppUpdate announced = UpdateNotice.available(this);
-        if (announced != null) { appUpdates.download(announced); return; }
         AppUpdateDialog about = new AppUpdateDialog(this);
         about.setInstalledDetails(installedApkDetails());
         about.setMessage(announced == null ? "" : getString(R.string.apk_update_notification_title));
@@ -658,9 +657,9 @@ public final class MainActivity extends FalaiActivity {
         about.setProgressState(true, 0, "");
         AppUpdate.check(this).addOnCompleteListener(task -> {
             if (isFinishing() || isDestroyed() || !about.isShowing()) return;
-            check.setVisibility(View.GONE);
             about.hideProgress();
             if (!task.isSuccessful()) {
+                check.setEnabled(true);
                 Exception failure = task.getException();
                 if (failure instanceof AppUpdate.CheckWait) {
                     AppUpdate.CheckWait wait = (AppUpdate.CheckWait) failure;
@@ -672,14 +671,18 @@ public final class MainActivity extends FalaiActivity {
             AppUpdate update = task.getResult();
             if (update == null) {
                 about.setMessage(getString(R.string.apk_update_unpublished));
+                check.setEnabled(true);
                 return;
             }
             if (!update.isNewerThanInstalled()) {
                 about.setMessage(getString(R.string.apk_up_to_date));
+                check.setEnabled(true);
                 return;
             }
-            appUpdates.download(update);
-            about.dismiss();
+            about.setMessage(getString(R.string.apk_update_notification_title));
+            about.setAvailableDetails(availableApkDetails(update));
+            check.setText(R.string.apk_update_download); check.setEnabled(true);
+            check.setOnClickListener(view -> { appUpdates.download(update); about.dismiss(); });
         });
     }
     String installedApkDetails() {

@@ -52,13 +52,18 @@ final class Transcription {
         LinearLayout row = Ui.optionRow(activity, R.drawable.ic_microphone, activity.getString(R.string.transcription_setting), "", false, null);
         activity.compactSettingsRow(row);
         LinearLayout labels = (LinearLayout) row.getChildAt(1); TextView summary = (TextView) labels.getChildAt(1);
-        summary.setMaxLines(Integer.MAX_VALUE); summary.setEllipsize(null); summary.setTextSize(12);
+        TextView title = (TextView) labels.getChildAt(0); title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        summary.setSingleLine(true); summary.setEllipsize(android.text.TextUtils.TruncateAt.END); summary.setTextSize(12);
         androidx.appcompat.widget.SwitchCompat toggle = new androidx.appcompat.widget.SwitchCompat(activity);
         toggle.setMinHeight(Ui.dp(activity, 48)); toggle.setChecked(enabled(activity, owner));
         toggle.setContentDescription(activity.getString(R.string.transcription_setting));
         row.addView(toggle, new LinearLayout.LayoutParams(-2, Ui.dp(activity, 48)));
         Runnable render = () -> {
             String state = prefs.getString("model_state", "");
+            boolean detailedStatus = enabled(activity, owner) && !ready(activity);
+            summary.setSingleLine(!detailedStatus); summary.setMaxLines(detailedStatus ? Integer.MAX_VALUE : 1);
+            summary.setEllipsize(detailedStatus ? null : android.text.TextUtils.TruncateAt.END);
             if (!enabled(activity, owner)) summary.setText(R.string.transcription_off_summary);
             else if (ready(activity)) summary.setText(R.string.transcription_on_summary);
             else summary.setText(modelStatus(activity));

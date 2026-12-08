@@ -141,9 +141,9 @@
     <string name="audio_pause">Pausar áudio</string>
     <string name="audio_loading">Carregando áudio…</string>
     <string name="audio_seek">Posição de reprodução do áudio</string>
-    <string name="transcription_setting">Transcrições de mensagens de voz</string>
-    <string name="transcription_off_summary">Ative para ler as mensagens de voz recebidas.</string>
-    <string name="transcription_on_summary">Leia as mensagens de voz recebidas.</string>
+    <string name="transcription_setting">Transcrição de áudio</string>
+    <string name="transcription_off_summary">Ative para ler áudios recebidos.</string>
+    <string name="transcription_on_summary">Leia os áudios recebidos.</string>
     <string name="transcription_download">Baixando modelo de português: %1$d%%</string>
     <string name="transcription_model_failed">Não foi possível baixar o modelo. Confira a conexão e o espaço livre. Toque para tentar novamente.</string>
     <string name="transcription_result">%1$s</string>
@@ -296,8 +296,9 @@
     <string name="apk_version_with_build_date">%1$s (gerada em %2$s)</string>
     <string name="check_apk_update">Verificar atualização</string>
     <string name="apk_update_notification_title">Atualize o Falaí</string>
-    <string name="apk_update_notifications">Avisos de atualização</string>
+    <string name="apk_update_notifications">Avisos de versão</string>
     <string name="apk_update_notifications_summary">Receber uma notificação quando houver uma nova versão.</string>
+    <string name="apk_update_notifications_blocked">Notificações bloqueadas no Android. Toque para abrir as configurações.</string>
     <string name="apk_update_notification_body">Uma nova versão do Falaí (%1$s) está disponível. Toque para baixar e instalar.</string>
     <string name="apk_update_now">Atualizar agora</string>
     <string name="apk_update_download">Baixar atualização</string>

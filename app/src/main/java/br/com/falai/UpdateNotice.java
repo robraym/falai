@@ -21,6 +21,16 @@ final class UpdateNotice {
     private static final String CHANNEL = "app_updates_v2";
     private static SharedPreferences prefs(Context context) { return context.getSharedPreferences("update_notices", Context.MODE_PRIVATE); }
     static boolean enabled(Context context) { return prefs(context).getBoolean("enabled", false); }
+    static boolean notificationsBlocked(Context context) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return true;
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return true;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            NotificationChannel channel = manager == null ? null : manager.getNotificationChannel(CHANNEL);
+            return channel != null && channel.getImportance() == NotificationManager.IMPORTANCE_NONE;
+        }
+        return false;
+    }
     static synchronized void setEnabled(Context context, boolean enabled) {
         SharedPreferences.Editor settings = prefs(context).edit().putBoolean("enabled", enabled);
         if (enabled) settings.putLong("last_refresh", 0);
