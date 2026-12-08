@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="message_selection_toolbar">#202C33</color>
+    <color name="message_selection_text">#E9EDEF</color>
+    <color name="message_selection_highlight">#5034B7F1</color>
+    <color name="message_selection_dialog">#233138</color>
+    <color name="message_selection_accent">#00A884</color>
     <color name="recording_surface">#121A20</color>
     <color name="recording_pause_surface">#252D33</color>
     <color name="bubble_sent">#144D37</color><color name="bubble_received">#202C33</color>

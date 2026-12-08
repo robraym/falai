@@ -46,6 +46,17 @@ public final class ChatActivity extends FalaiActivity {
     private AudioRecorderUi audioRecorder;
     private TextView status, title, searchSummary;
     private EditText messageSearch;
+    private LinearLayout chatHeader;
+    private final java.util.List<View> normalHeader = new ArrayList<>();
+    private final java.util.LinkedHashSet<String> selectedMessages = new java.util.LinkedHashSet<>();
+    private boolean deletingSelection;
+    private String editingMessageId;
+    private Bundle editToRestore;
+    private boolean savingEdit;
+    private LinearLayout inputBar;
+    private final Map<View, Integer> editHiddenViews = new HashMap<>();
+    private android.graphics.drawable.Drawable messageBackgroundBeforeEdit;
+
     private String messageQuery = "";
     private ChatPresence presence;
     private AvatarView avatar;
@@ -145,6 +156,8 @@ public final class ChatActivity extends FalaiActivity {
         presence = new ChatPresence(this, chatId, availability);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         header.addView(headerIcon(R.drawable.ic_more, R.string.chat_options, this::showChatOptions));
+        chatHeader = header;
+        for (int i = 0; i < header.getChildCount(); i++) normalHeader.add(header.getChildAt(i));
         header.setBackground(new SoftGlowBackground(this));
         root.addView(header);
         // Cover the entire header, including the status bar and side insets.
@@ -197,7 +210,25 @@ public final class ChatActivity extends FalaiActivity {
             }, MessageAdapter.OUTGOING_GROWTH_MS + 250);
         };
         messageScroll = new ChatScrollController(messages, layoutManager);
-        messages.addOnItemTouchListener(new SwipeToReply(messages, adapter, this::canReply, this::beginReply));
+        messages.addOnItemTouchListener(new SwipeToReply(messages, adapter, doc -> editingMessageId == null && selectedMessages.isEmpty() && canReply(doc), this::beginReply));
+        android.view.GestureDetector selectionTaps = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(android.view.MotionEvent event) { return true; }
+            @Override public boolean onSingleTapUp(android.view.MotionEvent event) {
+                if (event.getEventTime() - event.getDownTime() >= android.view.ViewConfiguration.getLongPressTimeout()) return true;
+                View row = messages.findChildViewUnder(event.getX(), event.getY());
+                if (row != null) {
+                    DocumentSnapshot doc = adapter.at(messages.getChildAdapterPosition(row));
+                    if (doc != null) messageActions(doc);
+                }
+                return true;
+            }
+        });
+        selectionTaps.setIsLongpressEnabled(false);
+        messages.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+            @Override public boolean onInterceptTouchEvent(RecyclerView list, android.view.MotionEvent event) {
+                return !selectedMessages.isEmpty() && selectionTaps.onTouchEvent(event) && event.getActionMasked() == android.view.MotionEvent.ACTION_UP;
+            }
+        });
         retentionNotice = new RetentionNoticeController(this, notices -> {
             adapter.setNotices(notices);
             messages.post(this::acknowledgeVisible);
@@ -217,7 +248,7 @@ public final class ChatActivity extends FalaiActivity {
         root.addView(replyPreview);
         composerRow = Ui.row(this); composerRow.setGravity(Gravity.BOTTOM); composerRow.setBaselineAligned(false);
         composerRow.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
-        LinearLayout inputBar = Ui.row(this); inputBar.setGravity(Gravity.BOTTOM); inputBar.setBaselineAligned(false);
+        inputBar = Ui.row(this); inputBar.setGravity(Gravity.BOTTOM); inputBar.setBaselineAligned(false);
         inputBar.setBackground(Ui.shape(this, R.color.card, 24));
         composerRow.addView(inputBar, new LinearLayout.LayoutParams(0, -2, 1));
         inputBar.addView(new View(this), new LinearLayout.LayoutParams(Ui.dp(this, 6), 1));
@@ -251,6 +282,7 @@ public final class ChatActivity extends FalaiActivity {
         inputBar.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
         sendButton = new ComposerActionButton(this);
         sendButton.setOnClickListener(v -> {
+            if (editingMessageId != null) { saveMessageEdit(); return; }
             if (audioRecorder.recording()) { audioRecorder.click(); return; }
             model.draft = composer.getText().toString();
             if (model.draft.trim().isEmpty()) { recordAudio(); return; }
@@ -267,7 +299,7 @@ public final class ChatActivity extends FalaiActivity {
         composer.setOnClickListener(view -> closeEmojiPanel());
         composer.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            public void onTextChanged(CharSequence s, int start, int before, int count) { model.draft = s.toString(); presence.changed(s.length() > 0); updateComposerAction(); }
+            public void onTextChanged(CharSequence s, int start, int before, int count) { if (editingMessageId == null) { model.draft = s.toString(); presence.changed(s.length() > 0); } updateComposerAction(); }
             public void afterTextChanged(android.text.Editable s) { GifDraftSpan.apply(ChatActivity.this, s); }
         });
         model.changes.observe(this, ignored -> { updateSendState(); if (messageScroll != null) renderMessages(); });
@@ -286,6 +318,7 @@ public final class ChatActivity extends FalaiActivity {
         if (state != null) {
             search.setText(state.getString("messageQuery", ""));
             if (state.getBoolean("messageSearchOpen", false) || !messageQuery.isEmpty()) messageSearch.setVisibility(View.VISIBLE);
+            editToRestore = state.getBundle("messageEdit");
         }
         root.post(this::confirmSharedContent);
     }
@@ -474,6 +507,22 @@ public final class ChatActivity extends FalaiActivity {
         messages.post(this::acknowledgeVisible);
     }
     private void renderMessages() {
+        if (editToRestore != null && loaded.containsKey(editToRestore.getString("id"))) {
+            Bundle saved = editToRestore; editToRestore = null;
+            DocumentSnapshot doc = loaded.get(saved.getString("id"));
+            if (visible(doc) && canEditMessage(doc)) {
+                editSelectedMessage(doc);
+                composer.setText(saved.getString("text", "")); composer.setSelection(composer.length());
+            }
+        }
+        if (editingMessageId != null && !savingEdit) {
+            DocumentSnapshot doc = loaded.get(editingMessageId);
+            if (doc == null || !visible(doc) || !canEditMessage(doc)) cancelMessageEdit();
+        }
+        if (!selectedMessages.isEmpty()) {
+            selectedMessages.removeIf(id -> !loaded.containsKey(id) || !visible(loaded.get(id)));
+            updateSelectionHeader();
+        }
         List<DocumentSnapshot> result = new ArrayList<>(loaded.values());
         result.removeIf(doc -> animatingOutgoing.contains(doc.getId()));
         String needle = searchable(messageQuery.trim());
@@ -539,61 +588,246 @@ public final class ChatActivity extends FalaiActivity {
         }
     }
     private void messageActions(DocumentSnapshot doc) {
-        if (doc.getId().equals(model.pendingId)) { toast(model.busy ? R.string.sending : R.string.error_send); return; }
-        if (HistoryRetention.expired(doc)) return;
-        boolean mine = Backend.uid().equals(doc.getString("senderId"));
-        boolean deleted = Boolean.TRUE.equals(doc.getBoolean("deletedForAll"));
-        boolean nonEditable = "nudge".equals(doc.getString("kind")) || "image".equals(doc.getString("kind")) || "audio".equals(doc.getString("kind")) || GifCatalog.index(doc.getString("text")) >= 0;
-        AlertDialog.Builder menuBuilder = new AlertDialog.Builder(this);
-        LinearLayout picker = Ui.row(this);
-        if (!deleted) {
-            picker.setGravity(Gravity.CENTER);
-            picker.setPadding(Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14));
-            menuBuilder.setCustomTitle(picker);
+        if (editingMessageId != null || deletingSelection || HistoryRetention.expired(doc) || !visible(doc)) return;
+        if (selectedMessages.isEmpty()) { closeEmojiPanel(); AudioMessageView.stopAll(); }
+        if (!selectedMessages.remove(doc.getId())) selectedMessages.add(doc.getId());
+        updateSelectionHeader();
+    }
+    private List<DocumentSnapshot> selectedDocuments() {
+        List<DocumentSnapshot> docs = new ArrayList<>();
+        for (String id : selectedMessages) {
+            DocumentSnapshot doc = loaded.get(id);
+            if (doc != null && visible(doc) && !HistoryRetention.expired(doc)) docs.add(doc);
         }
-        menuBuilder.setNegativeButton(R.string.cancel, null);
-        String currentReaction = currentReaction(doc);
-        if (!deleted && currentReaction != null) {
-            menuBuilder.setNeutralButton(R.string.remove_reaction, (menu, selected) -> saveReaction(doc, null));
+        docs.sort(Comparator.comparing((DocumentSnapshot doc) -> doc.getTimestamp("createdAt"), Comparator.nullsFirst(Comparator.naturalOrder())).thenComparing(DocumentSnapshot::getId));
+        return docs;
+    }
+    private void clearMessageSelection() { selectedMessages.clear(); updateSelectionHeader(); }
+    private boolean canEditMessage(DocumentSnapshot doc) {
+        String kind = doc.getString("kind");
+        return Backend.uid().equals(doc.getString("senderId")) && canCopyMessage(doc)
+                && !"nudge".equals(kind) && !"image".equals(kind) && !"audio".equals(kind);
+    }
+    private void selectionButton(int icon, int label, View.OnClickListener action) {
+        android.widget.ImageButton button = headerIcon(icon, label, action);
+        button.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.message_selection_text)));
+        button.setPadding(Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12));
+        button.setEnabled(!deletingSelection);
+        chatHeader.addView(button, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 48)));
+    }
+    private void updateSelectionHeader() {
+        if (chatHeader == null || adapter == null) return;
+        adapter.setSelected(selectedMessages);
+        chatHeader.removeAllViews();
+        chatHeader.setTouchDelegate(null);
+        if (selectedMessages.isEmpty()) {
+            chatHeader.setBackground(new SoftGlowBackground(this));
+            for (View view : normalHeader) chatHeader.addView(view); return;
         }
-        java.util.List<Integer> actions = new ArrayList<>();
-        if (!deleted) actions.add(R.string.reply_message);
-        if (canCopyMessage(doc)) actions.add(R.string.copy_message);
-        if (mine) {
-            if (!deleted && !nonEditable) actions.add(R.string.edit_message);
-            if (!deleted) actions.add(R.string.delete_for_all);
-        }
-        actions.add(R.string.delete_for_me);
-        if (!deleted) actions.add(R.string.share_content);
-        String[] choices = new String[actions.size()];
-        for (int i = 0; i < choices.length; i++) choices[i] = getString(actions.get(i));
-        menuBuilder.setItems(choices, (menu, item) -> {
-            int action = actions.get(item);
-            if (action == R.string.copy_message) { copyMessage(doc); return; }
-            if (action == R.string.share_content) { shareMessage(doc); return; }
-            if (action == R.string.reply_message) { beginReply(doc); return; }
-            if (action == R.string.edit_message) {
-                EditText field = Ui.input(this, R.string.message_hint); field.setSingleLine(false); MessageFormatting.enableSelection(field); field.setText(doc.getString("text"));
-                AlertDialog edit = new AlertDialog.Builder(this).setTitle(R.string.edit_message).setView(field).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.save, null).create();
-                edit.setOnShowListener(ignored -> edit.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-                    String text = field.getText().toString().trim(); if (text.isEmpty() || text.length() > 4000) { field.setError(getString(R.string.message_too_long)); return; }
-                    view.setEnabled(false); Backend.call("editMessage", Backend.data("chatId", chatId, "messageId", doc.getId(), "text", text)).addOnCompleteListener(this, task -> {
-                        view.setEnabled(true); if (task.isSuccessful()) edit.dismiss(); else Toast.makeText(this, Backend.error(this, task.getException()), Toast.LENGTH_LONG).show();
-                    });
-                })); edit.show();
-            } else {
-                String scope = action == R.string.delete_for_all ? "all" : "self";
-                new AlertDialog.Builder(this).setMessage(R.string.delete_message_question).setNegativeButton(R.string.cancel, null).setPositiveButton("all".equals(scope) ? R.string.delete_for_all : R.string.delete_for_me, (confirm, button) ->
-                    Backend.call("deleteMessage", Backend.data("chatId", chatId, "messageId", doc.getId(), "scope", scope)).addOnCompleteListener(this, task -> {
-                        if (task.isSuccessful() && "audio".equals(doc.getString("kind"))) ChatAudio.delete(this, doc.getString("mediaId"));
-                        else if (task.isSuccessful() && "image".equals(doc.getString("kind"))) ChatMedia.delete(this, doc.getString("mediaId"));
-                        else if (!task.isSuccessful()) Toast.makeText(this, Backend.error(this, task.getException()), Toast.LENGTH_LONG).show();
-                    })).show();
-            }
+        chatHeader.setBackgroundColor(getColor(R.color.message_selection_toolbar));
+        selectionButton(R.drawable.ic_back, R.string.cancel, view -> clearMessageSelection());
+        TextView count = Ui.text(this, String.valueOf(selectedMessages.size()), 20, true);
+        count.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL);
+        count.setTextColor(getColor(R.color.message_selection_text));
+        count.setSingleLine(true); count.setContentDescription(getString(R.string.selected_messages_count, selectedMessages.size()));
+        chatHeader.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
+        List<DocumentSnapshot> docs = selectedDocuments();
+        if (docs.size() == 1 && canReply(docs.get(0))) selectionButton(R.drawable.ic_message_reply, R.string.reply_message, view -> {
+            DocumentSnapshot doc = docs.get(0); clearMessageSelection(); beginReply(doc);
         });
-        AlertDialog dialog = menuBuilder.create();
-        if (!deleted) populateReactionPicker(picker, doc, currentReaction, dialog);
+        if (docs.size() == 1 && !Boolean.TRUE.equals(docs.get(0).getBoolean("deletedForAll"))) {
+            DocumentSnapshot selected = docs.get(0);
+            selectionButton(R.drawable.ic_emoji, R.string.react_message, view -> {
+                DocumentSnapshot doc = loaded.get(selected.getId());
+                if (doc == null || !visible(doc) || HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))) { toast(R.string.selection_changed); return; }
+                String reaction = currentReaction(doc);
+                clearMessageSelection();
+                LinearLayout picker = Ui.row(this); picker.setGravity(Gravity.CENTER);
+                picker.setPadding(Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14));
+                AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.Theme_Falai_SelectionDialog)
+                        .setView(picker).setNegativeButton(R.string.cancel, null);
+                if (reaction != null) builder.setNeutralButton(R.string.remove_reaction, (dialog, which) -> saveReaction(doc, null));
+                AlertDialog dialog = builder.create();
+                populateReactionPicker(picker, doc, reaction, dialog); dialog.show();
+            });
+            if (canEditMessage(selected)) selectionButton(R.drawable.ic_edit, R.string.edit_message, view -> {
+                DocumentSnapshot doc = loaded.get(selected.getId());
+                if (doc == null || !visible(doc) || !canEditMessage(doc)) { toast(R.string.selection_changed); return; }
+                clearMessageSelection(); editSelectedMessage(doc);
+            });
+        }
+        if (!docs.isEmpty() && docs.stream().allMatch(this::canCopyMessage)) selectionButton(R.drawable.ic_message_copy, R.string.copy_message, view -> {
+            List<String> text = new ArrayList<>(); for (DocumentSnapshot doc : selectedDocuments()) if (canCopyMessage(doc)) text.add(doc.getString("text"));
+            android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+            if (clipboard != null && !text.isEmpty()) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.app_name), android.text.TextUtils.join("\n", text)));
+                if (android.os.Build.VERSION.SDK_INT < 33) toast(R.string.message_copied);
+            }
+            clearMessageSelection();
+        });
+        if (!docs.isEmpty() && docs.stream().noneMatch(doc -> Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))))
+            selectionButton(R.drawable.ic_message_share, R.string.share_content, view -> shareSelectedMessages());
+        selectionButton(R.drawable.ic_recording_delete, R.string.delete_selected_messages, view -> deleteSelectedMessages());
+    }
+
+    private void deleteSelectedMessages() {
+        List<DocumentSnapshot> docs = selectedDocuments();
+        if (deletingSelection || docs.isEmpty()) return;
+        boolean allMine = docs.stream().allMatch(doc -> Backend.uid().equals(doc.getString("senderId")) && !Boolean.TRUE.equals(doc.getBoolean("deletedForAll")));
+        LinearLayout content = Ui.column(this);
+        content.setPadding(Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 12), Ui.dp(this, 8));
+        TextView question = Ui.text(this, getResources().getQuantityString(R.plurals.delete_messages_question, docs.size(), docs.size()), 16, false);
+        question.setTextColor(getColor(R.color.message_selection_text));
+        question.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.NORMAL);
+        question.setPadding(0, 0, Ui.dp(this, 12), Ui.dp(this, 16));
+        content.addView(question, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog dialog = new AlertDialog.Builder(this, R.style.Theme_Falai_SelectionDialog).setView(content).create();
+        if (allMine) deleteConfirmationAction(content, R.string.delete_for_all, () -> {
+            dialog.dismiss(); performSelectedDeletion(docs, "all");
+        });
+        deleteConfirmationAction(content, R.string.delete_for_me, () -> {
+            dialog.dismiss(); performSelectedDeletion(docs, "self");
+        });
+        deleteConfirmationAction(content, R.string.cancel, dialog::dismiss);
         dialog.show();
+        if (dialog.getWindow() != null) dialog.getWindow().setLayout(
+                Math.min(Ui.dp(this, 400), getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 48)), -2);
+    }
+    private void deleteConfirmationAction(LinearLayout content, int label, Runnable action) {
+        TextView button = Ui.text(this, getString(label), 14, false);
+        button.setTextColor(getColor(R.color.message_selection_accent));
+        button.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        button.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        button.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
+        button.setMinHeight(Ui.dp(this, 48)); button.setFocusable(true); button.setClickable(true);
+        button.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x2000A884), null, Ui.shape(this, R.color.message_selection_dialog, 8)));
+        button.setOnClickListener(view -> action.run());
+        content.addView(button, new LinearLayout.LayoutParams(-1, -2));
+    }
+    private void performSelectedDeletion(List<DocumentSnapshot> docs, String scope) {
+        if (deletingSelection) return;
+                for (DocumentSnapshot doc : docs) {
+                    DocumentSnapshot current = loaded.get(doc.getId());
+                    if (current == null || !visible(current) || HistoryRetention.expired(current)
+                            || ("all".equals(scope) && (!Backend.uid().equals(current.getString("senderId")) || Boolean.TRUE.equals(current.getBoolean("deletedForAll"))))) {
+                        toast(R.string.selection_changed); return;
+                    }
+                }
+                deletingSelection = true; updateSelectionHeader();
+                String owner = Backend.uid(); java.util.Set<String> failed = new java.util.LinkedHashSet<>();
+                com.google.android.gms.tasks.Task<Void> chain = com.google.android.gms.tasks.Tasks.forResult(null);
+                for (DocumentSnapshot doc : docs) chain = chain.continueWithTask(ignored -> {
+                    if (!owner.equals(Backend.uid())) { failed.add(doc.getId()); return com.google.android.gms.tasks.Tasks.forResult(null); }
+                    return Backend.call("deleteMessage", Backend.data("chatId", chatId, "messageId", doc.getId(), "scope", scope)).continueWith(done -> {
+                        if (!done.isSuccessful()) failed.add(doc.getId());
+                        else if ("audio".equals(doc.getString("kind"))) ChatAudio.delete(this, doc.getString("mediaId"));
+                        else if ("image".equals(doc.getString("kind"))) ChatMedia.delete(this, doc.getString("mediaId"));
+                        return (Void) null;
+                    });
+                });
+                chain.addOnCompleteListener(this, done -> {
+                    deletingSelection = false; selectedMessages.clear();
+                    if (owner.equals(Backend.uid())) selectedMessages.addAll(failed);
+                    updateSelectionHeader(); if (!failed.isEmpty()) toast(R.string.selection_partial_failure);
+                });
+    }
+    private void shareSelectedMessages() {
+        List<DocumentSnapshot> docs = selectedDocuments();
+        if (docs.isEmpty()) return;
+        if (docs.size() == 1) { clearMessageSelection(); shareMessage(docs.get(0)); return; }
+        com.google.android.gms.tasks.Tasks.call(ContactsRepository.IO, () -> {
+            ArrayList<android.net.Uri> streams = new ArrayList<>(); List<String> texts = new ArrayList<>();
+            java.util.Set<String> types = new java.util.HashSet<>();
+            for (DocumentSnapshot doc : docs) {
+                if (HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))) throw new java.io.IOException("expired");
+                String content = doc.getString("text"), kind = doc.getString("kind"); int gif = GifCatalog.index(content);
+                java.io.File file = null;
+                if ("audio".equals(kind)) { file = ChatAudio.file(this, doc.getString("mediaId")); types.add("audio/aac"); }
+                else if ("image".equals(kind)) { file = ChatMedia.file(this, doc.getString("mediaId")); types.add("image/jpeg"); }
+                else if (gif >= 0) {
+                    java.io.File folder = new java.io.File(getCacheDir(), "shared");
+                    if (!folder.isDirectory() && !folder.mkdirs()) throw new java.io.IOException("storage");
+                    file = new java.io.File(folder, "animation-" + gif + ".gif");
+                    try (java.io.InputStream input = getResources().openRawResource(GifCatalog.FILES[gif]); java.io.FileOutputStream output = new java.io.FileOutputStream(file)) {
+                        byte[] buffer = new byte[8192]; int count; while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                    } types.add("image/gif");
+                } else if (content != null) texts.add(content);
+                if (file != null) {
+                    if (!file.isFile()) throw new java.io.IOException("media-missing");
+                    streams.add(androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".chatmedia", file));
+                } else if ("image".equals(kind) || "audio".equals(kind)) throw new java.io.IOException("media-missing");
+            }
+            Intent share = new Intent(streams.isEmpty() ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
+            String type = streams.isEmpty() ? "text/plain" : types.size() == 1 ? types.iterator().next() : types.stream().allMatch(t -> t.startsWith("image/")) ? "image/*" : "*/*";
+            share.setType(type);
+            if (!texts.isEmpty()) share.putExtra(Intent.EXTRA_TEXT, android.text.TextUtils.join("\n", texts));
+            if (!streams.isEmpty()) {
+                share.putParcelableArrayListExtra(Intent.EXTRA_STREAM, streams).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                android.content.ClipData clip = android.content.ClipData.newRawUri("media", streams.get(0));
+                for (int i = 1; i < streams.size(); i++) clip.addItem(new android.content.ClipData.Item(streams.get(i)));
+                share.setClipData(clip);
+            }
+            return share;
+        }).addOnCompleteListener(this, task -> {
+            if (!task.isSuccessful()) { toast(R.string.share_photo_download); return; }
+            for (DocumentSnapshot doc : docs) if (!loaded.containsKey(doc.getId()) || !visible(loaded.get(doc.getId())) || HistoryRetention.expired(loaded.get(doc.getId())) || Boolean.TRUE.equals(loaded.get(doc.getId()).getBoolean("deletedForAll"))) { toast(R.string.selection_changed); return; }
+            clearMessageSelection(); startActivity(Intent.createChooser(task.getResult(), getString(R.string.share_content)));
+        });
+    }
+    private void editSelectedMessage(DocumentSnapshot doc) {
+        if (model.busy || model.pendingId != null || !canEditMessage(doc)) return;
+        closeEmojiPanel(); presence.stopTyping(); AudioMessageView.stopAll();
+        editingMessageId = doc.getId();
+        replyPreview.setVisibility(View.GONE);
+        editHiddenViews.clear();
+        for (int i = 0; i < inputBar.getChildCount(); i++) {
+            View child = inputBar.getChildAt(i);
+            if (child != composer && child != emojiButton) {
+                editHiddenViews.put(child, child.getVisibility()); child.setVisibility(View.GONE);
+            }
+        }
+        chatHeader.removeAllViews(); chatHeader.setTouchDelegate(null);
+        chatHeader.setBackgroundColor(getColor(R.color.message_selection_toolbar));
+        selectionButton(R.drawable.ic_back, R.string.cancel, view -> cancelMessageEdit());
+        TextView heading = Ui.text(this, getString(R.string.edit_message_title), 20, false);
+        heading.setTextColor(getColor(R.color.message_selection_text));
+        chatHeader.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        messageBackgroundBeforeEdit = messages.getBackground();
+        messages.setBackgroundColor(0x88000000);
+        adapter.setEditing(editingMessageId);
+        composer.setText(doc.getString("text")); composer.setSelection(composer.length());
+        composer.requestFocus(); updateComposerAction();
+        composer.post(() -> ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                .showSoftInput(composer, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
+    }
+    private void cancelMessageEdit() {
+        if (savingEdit) return;
+        editToRestore = null;
+        editingMessageId = null;
+        closeEmojiPanel();
+        for (Map.Entry<View, Integer> entry : editHiddenViews.entrySet()) entry.getKey().setVisibility(entry.getValue());
+        editHiddenViews.clear();
+        messages.setBackground(messageBackgroundBeforeEdit); adapter.setEditing(null);
+        composer.setError(null); composer.setText(model.draft); composer.setSelection(composer.length());
+        updateSelectionHeader(); updateSendState();
+    }
+    private void saveMessageEdit() {
+        if (savingEdit || editingMessageId == null) return;
+        DocumentSnapshot doc = loaded.get(editingMessageId);
+        if (doc == null || !visible(doc) || !canEditMessage(doc)) {
+            cancelMessageEdit(); toast(R.string.selection_changed); return;
+        }
+        String text = composer.getText().toString().trim();
+        if (text.isEmpty()) return;
+        if (text.length() > 4000) { composer.setError(getString(R.string.message_too_long)); return; }
+        if (text.equals(doc.getString("text"))) { cancelMessageEdit(); return; }
+        savingEdit = true; updateSendState();
+        Backend.call("editMessage", Backend.data("chatId", chatId, "messageId", editingMessageId, "text", text))
+                .addOnCompleteListener(this, task -> {
+                    savingEdit = false;
+                    if (task.isSuccessful()) cancelMessageEdit();
+                    else { updateSendState(); Toast.makeText(this, Backend.error(this, task.getException()), Toast.LENGTH_LONG).show(); }
+                });
     }
     private boolean canCopyMessage(DocumentSnapshot doc) {
         if (HistoryRetention.expired(doc) || Boolean.TRUE.equals(doc.getBoolean("deletedForAll"))) return false;
@@ -767,10 +1001,15 @@ public final class ChatActivity extends FalaiActivity {
     private void updateSendState() {
         updateComposerAction();
         if (model.nudgeNotice != 0) { toast(model.nudgeNotice); model.nudgeNotice = 0; }
-        Ui.enable(composerRow, !model.busy && model.pendingId == null); retryRow.setVisibility(model.failed ? View.VISIBLE : View.GONE);
-        Ui.enable(emojiPanelHost, !model.busy && model.pendingId == null);
-        if (!composer.getText().toString().equals(model.draft)) composer.setText(model.draft);
-        renderReplyPreview();
+        Ui.enable(composerRow, !savingEdit && !model.busy && model.pendingId == null); retryRow.setVisibility(model.failed ? View.VISIBLE : View.GONE);
+        Ui.enable(emojiPanelHost, !savingEdit && !model.busy && model.pendingId == null);
+        if (editingMessageId == null) {
+            if (!composer.getText().toString().equals(model.draft)) composer.setText(model.draft);
+            renderReplyPreview();
+        } else {
+            replyPreview.setVisibility(View.GONE);
+            sendButton.setEnabled(!savingEdit && !composer.getText().toString().trim().isEmpty());
+        }
         if (model.busy) { status.setVisibility(View.VISIBLE); status.setText(R.string.sending); }
         else if (model.failed) { status.setVisibility(View.VISIBLE); status.setText(model.sendError == 0 ? R.string.error_send : model.sendError); }
         else { status.setVisibility(loaded.isEmpty() ? View.VISIBLE : View.GONE); status.setText(R.string.new_conversation); }
@@ -783,6 +1022,12 @@ public final class ChatActivity extends FalaiActivity {
     private void updateComposerAction() {
         if (sendButton == null || composer == null) return;
         if (audioRecorder != null && audioRecorder.recording()) return;
+        if (editingMessageId != null) {
+            sendButton.setImageResource(R.drawable.ic_confirm_edit);
+            sendButton.setContentDescription(getString(R.string.save));
+            sendButton.setEnabled(!savingEdit && !composer.getText().toString().trim().isEmpty());
+            return;
+        }
         boolean empty = composer.getText().toString().trim().isEmpty();
         sendButton.setImageResource(empty ? R.drawable.ic_microphone : R.drawable.ic_send);
         sendButton.setContentDescription(getString(empty ? R.string.record_audio : R.string.send));
@@ -858,6 +1103,9 @@ public final class ChatActivity extends FalaiActivity {
         emojiButton.setImageResource(R.drawable.ic_emoji); emojiButton.setContentDescription(getString(R.string.emoji));
     }
     private void leave() {
+        editToRestore = null;
+        if (editingMessageId != null) { cancelMessageEdit(); return; }
+        if (!selectedMessages.isEmpty()) { clearMessageSelection(); return; }
         if (audioRecorder != null && audioRecorder.recording()) { audioRecorder.cancel(); return; }
         if (emojiPanelHost != null && emojiPanelHost.getVisibility() == View.VISIBLE) { closeEmojiPanel(); return; }
         if (messageSearch != null && messageSearch.getVisibility() == View.VISIBLE) {
@@ -879,6 +1127,10 @@ public final class ChatActivity extends FalaiActivity {
         out.putString("pendingKind", model.pendingKind);
         if (pendingCameraUri != null) out.putString("pendingCameraUri", pendingCameraUri.toString());
         out.putBundle("reply", model.reply);
+        if (editingMessageId != null) {
+            Bundle edit = new Bundle(); edit.putString("id", editingMessageId);
+            edit.putString("text", composer.getText().toString()); out.putBundle("messageEdit", edit);
+        } else if (editToRestore != null) out.putBundle("messageEdit", editToRestore);
         out.putBoolean("messageSearchOpen", messageSearch != null && messageSearch.getVisibility() == View.VISIBLE);
     }
     private void toast(int message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }

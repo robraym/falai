@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <plurals name="delete_messages_question">
+        <item quantity="one">Apagar mensagem?</item>
+        <item quantity="other">Apagar %1$d mensagens?</item>
+    </plurals>
+    <string name="selected_messages_count">%1$d selecionadas</string>
+    <string name="delete_selected_messages">Apagar mensagens</string>
+    <string name="delete_selected_question">Apagar %1$d mensagens selecionadas?</string>
+    <string name="selection_changed">A seleção mudou. Selecione as mensagens novamente.</string>
+    <string name="selection_partial_failure">Não foi possível apagar algumas mensagens. Elas continuam selecionadas.</string>
+    <string name="react_message">Reagir</string>
     <string name="profile_about">Recado</string>
     <string name="edit_about">Editar recado</string>
     <string name="about_hint">Escreva uma frase sobre você</string>
@@ -7,6 +17,7 @@
     <string name="about_count">%1$d/139</string>
     <string name="no_about">Sem recado</string>
     <plurals name="contact_count"><item quantity="one">%d contato</item><item quantity="other">%d contatos</item></plurals>
+    <string name="edit_message_title">Editar mensagem</string>
     <string name="edit_message">Editar</string>
     <string name="delete_for_all">Apagar para todos</string>
     <string name="delete_for_me">Apagar para mim</string>

@@ -43,6 +43,26 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
     private final List<Notice> outgoing = new ArrayList<>();
     private final List<Item> items = new ArrayList<>();
     private final java.util.Set<String> animateOutgoing = new java.util.HashSet<>();
+    private String editingId;
+    void setEditing(String id) {
+        if (java.util.Objects.equals(editingId, id)) return;
+        editingId = id;
+        notifyItemRangeChanged(0, items.size(), "selection");
+    }
+    private final java.util.Set<String> selected = new java.util.HashSet<>();
+    void setSelected(java.util.Set<String> ids) {
+        java.util.Set<String> changed = new java.util.HashSet<>(selected); changed.addAll(ids);
+        java.util.Set<String> unchanged = new java.util.HashSet<>(selected); unchanged.retainAll(ids); changed.removeAll(unchanged);
+        selected.clear(); selected.addAll(ids);
+        for (int i = 0; i < items.size(); i++) if (items.get(i).message != null && changed.contains(items.get(i).message.getId())) notifyItemChanged(i, "selection");
+    }
+    private void selectionBackground(Holder holder, int position) {
+        DocumentSnapshot doc = items.get(position).message;
+        holder.itemView.setAlpha(editingId == null || (doc != null && editingId.equals(doc.getId())) ? 1f : 0.3f);
+        holder.itemView.setBackgroundColor(doc != null && selected.contains(doc.getId())
+                ? holder.itemView.getContext().getColor(R.color.message_selection_highlight)
+                : android.graphics.Color.TRANSPARENT);
+    }
     void animateNewOutgoing(String id) { animateOutgoing.add(id); }
     private boolean includeNotices = true;
     private final String uid;
@@ -123,6 +143,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         LinearLayout root = Ui.column(parent.getContext()); root.setLayoutParams(new RecyclerView.LayoutParams(-1, -2)); return new Holder(root);
     }
     @Override public void onBindViewHolder(@NonNull Holder holder, int position, @NonNull List<Object> payloads) {
+        if (!payloads.isEmpty() && payloads.stream().allMatch("selection"::equals)) { selectionBackground(holder, position); return; }
         if (payloads.size() == 1 && "outgoing-confirmed".equals(payloads.get(0)) && holder.entrance == null) {
             LinearLayout root = (LinearLayout) holder.itemView;
             Item item = items.get(position);
@@ -148,6 +169,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         onBindViewHolder(holder, position);
     }
     @Override public void onBindViewHolder(@NonNull Holder holder, int position) {
+        selectionBackground(holder, position);
         LinearLayout root = (LinearLayout) holder.itemView; android.content.Context c = root.getContext(); root.removeAllViews();
         if (holder.entrance != null) { holder.entrance.cancel(); holder.entrance = null; }
         ViewGroup.LayoutParams rootSize = root.getLayoutParams(); rootSize.height = ViewGroup.LayoutParams.WRAP_CONTENT; root.setLayoutParams(rootSize);

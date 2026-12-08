@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="Theme.Falai.SelectionDialog" parent="Theme.Falai.Dialog">
+        <item name="android:windowBackground">@drawable/bg_message_selection_dialog</item>
+        <item name="android:colorBackground">@color/message_selection_dialog</item>
+        <item name="android:textColorPrimary">@color/message_selection_text</item>
+        <item name="android:textColorSecondary">@color/message_selection_text</item>
+        <item name="colorAccent">@color/message_selection_accent</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+    <style name="ThemeOverlay.Falai.SelectionMenu" parent="ThemeOverlay.AppCompat">
+        <item name="android:popupBackground">@drawable/bg_message_selection_dialog</item>
+        <item name="android:colorBackground">@color/message_selection_dialog</item>
+        <item name="android:textColorPrimary">@color/message_selection_text</item>
+        <item name="android:textColorSecondary">@color/message_selection_text</item>
+    </style>
     <style name="SettingsPageAnimations">
         <item name="android:windowEnterAnimation">@anim/settings_enter</item>
         <item name="android:windowExitAnimation">@anim/settings_exit</item>
