@@ -5,6 +5,7 @@ import {addUnread} from "./unread.js";
 import {expiration, applyLatestAccountTimer} from "./timers.js";
 import {PESSOA_QUOTES, QUOTE_SOURCE, choosePessoaQuote, renderPessoaQuote} from "./pessoa-quotes.js";
 import {PESSOA_INITIAL_PHOTO} from "./pessoa-photo.js";
+import {updatePessoaAttention} from "./pessoa-attention.js";
 
 export const PESSOA_ADMIN_EMAIL = "robson.raymundo@gmail.com";
 export const PESSOA_UID = "falai_system_fernando_pessoa";
@@ -188,6 +189,7 @@ export async function sendPessoaDue(db, recipientId, now = new Date()) {
     const expiresAt = expiration(chat, now), jobId = `${id}_${messageId}`;
     addUnread(chat, recipientId, expiresAt);
     tx.set(`${chatPath}/messages/${messageId}`, {text: quoteText, senderId: schedule.botUid, createdAt: now, expiresAt, expired: false, unreadTracked: true}, false);
+    updatePessoaAttention(tx, id, chat, schedule.botUid, messageId, "message", now);
     tx.set(chatPath, {...chat, lastText: quoteText, updatedAt: now, lastMessageId: messageId, lastSenderId: schedule.botUid,
       lastKind: "message", lastExpiresAt: expiresAt, lastExpired: false, lastDeliveredAt: null, lastReadAt: null, lastDeleted: false, previewHiddenFor: []});
     if (changed) tx.set(`${chatPath}/timerEvents/default-${messageId}`, {hours: chat.timerHours, changedBy: chat.timerChangedBy, createdAt: now, source: "account"}, false);

@@ -20,8 +20,8 @@ async function fixture(bot = true, hours = 0) {
     const run = queue.then(async () => {
       const writes = [];
       const result = await action({get, getAll: paths => Promise.all(paths.map(get)),
-        set: (path, data) => writes.push({path, data: structuredClone(data)})});
-      for (const write of writes) records.set(write.path, write.data);
+        set: (path, data) => writes.push({path, data: structuredClone(data)}), delete: path => writes.push({path, remove: true})});
+      for (const write of writes) write.remove ? records.delete(write.path) : records.set(write.path, write.data);
       return result;
     }); queue = run.catch(() => {}); return run;
   }};

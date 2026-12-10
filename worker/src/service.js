@@ -3,6 +3,7 @@ import {validatePhoto} from "./photo.js";
 import {addUnread, consumeUnread, pruneUnread} from "./unread.js";
 import {expiration, applyLatestAccountTimer} from "./timers.js";
 import {pessoaNudgeReaction, queuePessoaNudge} from "./pessoa-nudge.js";
+import {updatePessoaAttention} from "./pessoa-attention.js";
 
 export async function updateProfileAbout(db, user, data) {
   requireValue(typeof data.text === "string");
@@ -138,6 +139,7 @@ export async function persistMessage(db, uid, data, beforeCreate) {
     if (recipientId) tx.set(`notificationOutbox/${jobId}`, {chatId: data.chatId, messageId: data.messageId, recipientId,
       createdAt: now, expiresAt, nextAttemptAt: now, status: "pending", attempts: 0, sentDeviceIds: []}, false);
     if (expiresAt) tx.set(`messageExpiry/${jobId}`, {chatId: data.chatId, messageId: data.messageId, expiresAt}, false);
+    updatePessoaAttention(tx, data.chatId, chat.data, uid, data.messageId, message.kind, now);
     return true;
   });
   return {messageId: data.messageId, jobId, created};
@@ -232,7 +234,7 @@ export async function deleteChatMedia(db, user, data) {
   });
   return {ok: true};
 }
-export async function sendNudge(db, user, data) {
+export async function sendNudge(db, user, data, beforeCreate) {
   requireValue(validChat(data.chatId) && validMessageId(data.messageId));
   const jobId = `${data.chatId}_${data.messageId}`;
   const replyId = crypto.randomUUID();
@@ -247,6 +249,7 @@ export async function sendNudge(db, user, data) {
       return existing.data.pessoaNudgeJob ? {pessoaNudgeJob: existing.data.pessoaNudgeJob}
         : {jobId: existing.data.pessoaReplyId ? `${data.chatId}_${existing.data.pessoaReplyId}` : jobId};
     }
+    if (beforeCreate && !await beforeCreate(tx, chat.data)) return {cancelled: true};
     const now = Date.now();
     if (limit?.data.sentAt?.getTime() > now - 10000) throw new ApiError(429, "nudge-cooldown");
     const sameHour = usage && usage.data.start > now - 3600000;
@@ -271,6 +274,7 @@ export async function sendNudge(db, user, data) {
       recipientId: chat.data.members.find(uid => uid !== user.uid), event: "nudge", createdAt, expiresAt,
       nextAttemptAt: createdAt, status: "pending", attempts: 0, sentDeviceIds: []}, false);
     if (expiresAt) tx.set(`messageExpiry/${jobId}`, {chatId: data.chatId, messageId: data.messageId, expiresAt}, false);
+    updatePessoaAttention(tx, data.chatId, chat.data, user.uid, data.messageId, "nudge", createdAt);
     return reaction ? {pessoaNudgeJob: queuePessoaNudge(tx, data.chatId, user.uid, data.messageId, replyId, reaction, createdAt)} : {jobId};
   });
   return {messageId: data.messageId, ...dispatch};

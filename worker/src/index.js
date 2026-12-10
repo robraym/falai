@@ -11,6 +11,7 @@ import {PESSOA_UID, pessoaAccount, getPessoaSettings, getPessoaRecipients, setPe
 import {getPessoaAiSettings, setPessoaAi, queuePessoaReply, processPessoaReply, drainPessoaReplies} from "./pessoa-ai.js";
 import {getPessoaAboutSettings, setPessoaAbout, syncPessoaAbout} from "./pessoa-about.js";
 import {processPessoaNudge, drainPessoaNudges} from "./pessoa-nudge.js";
+import {drainPessoaAttention} from "./pessoa-attention.js";
 
 const VERSION = "falai-worker-1";
 let lastHealth;
@@ -106,6 +107,7 @@ export default {
     context.waitUntil((async () => {
       const db = new Firestore(env);
       if (await drainPessoaNudges(db, env).catch(() => { console.warn("pessoa_nudge_drain_pending"); return false; })) return;
+      if (await drainPessoaAttention(db, env).catch(() => { console.warn("pessoa_attention_drain_pending"); return false; })) return;
       if (await drainPessoaReplies(db, env).catch(() => { console.warn("pessoa_ai_drain_pending"); return false; })) return;
       await syncPessoaAbout(db).catch(() => console.warn("pessoa_about_pending"));
       await drainPessoa(db).catch(() => console.warn("pessoa_schedule_pending"));

@@ -183,3 +183,5 @@ Para distribuir, assine o APK com o mesmo certificado da versão instalada pelos
 Compilação e testes locais não confirmam aparência, login Google no aparelho ou entrega real com o app fechado. Esse teste final exige autorização para usar os aparelhos.
 
 Ao receber Chamar atenção, Fernando Pessoa reage com um emoji e envia uma resposta curta automática, sem usar a IA nem suas cotas diárias. O chamado entra numa fila persistente. Após uma pausa variável, o bot reage e mostra digitação por um tempo proporcional à resposta. Tentativas repetidas não duplicam a resposta; apagar o chamado ou limpar a conversa durante a espera cancela a resposta. O prazo das mensagens temporárias é respeitado.
+
+Fernando Pessoa envia um único Chamar atenção após cerca de 5 minutos sem resposta à última mensagem dele (processamento a cada minuto). Uma nova mensagem dele reinicia o prazo; uma resposta ou interação da pessoa cancela o lembrete. Apenas visualizar não cancela. Mensagens apagadas, vencidas ou ocultadas, conversas limpas e arquivadas não disparam o chamado. O envio usa o som e a animação já existentes, sem consumir a cota de IA.

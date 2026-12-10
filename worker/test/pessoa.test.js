@@ -170,6 +170,9 @@ test("concurrent cron delivery is atomic, uses Fernando Pessoa, and preserves no
   assert.equal(Object.hasOwn(message, "bot"), false);
   const chat = db.records.get(`chats/${await chatId(PESSOA_UID, "recipient")}`);
   assert.equal(chat.unreadCounts.recipient, 1); assert.equal(chat.names[PESSOA_UID], "Fernando Pessoa");
+  const reminder = db.records.get(`pessoaAttention/${await chatId(PESSOA_UID, "recipient")}`);
+  assert.equal(reminder.sourceId, chat.lastMessageId);
+  assert.equal(reminder.nextAt - message.createdAt, 5 * 60000);
   const job = [...db.records.entries()].find(([path]) => path.startsWith("notificationOutbox/"))[1];
   assert.equal(job.recipientId, "recipient"); assert.equal(job.status, "pending");
 });
