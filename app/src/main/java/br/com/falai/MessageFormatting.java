@@ -21,19 +21,31 @@ final class MessageFormatting {
     }
     static SpannableStringBuilder display(String text) {
         SpannableStringBuilder out = new SpannableStringBuilder();
-        append(out, text == null ? "" : text, 0);
+        String source = text == null ? "" : text;
+        SpannableStringBuilder links = new SpannableStringBuilder(source);
+        androidx.core.text.util.LinkifyCompat.addLinks(links, android.text.util.Linkify.WEB_URLS);
+        java.util.List<int[]> ranges = new java.util.ArrayList<>();
+        for (android.text.style.URLSpan link : links.getSpans(0, links.length(), android.text.style.URLSpan.class))
+            ranges.add(new int[]{links.getSpanStart(link), links.getSpanEnd(link)});
+        append(out, source, 0, 0, ranges);
         return out;
     }
-    private static void append(SpannableStringBuilder out, String text, int depth) {
+    private static boolean insideLink(int offset, java.util.List<int[]> ranges) {
+        for (int[] range : ranges) if (offset >= range[0] && offset < range[1]) return true;
+        return false;
+    }
+    private static void append(SpannableStringBuilder out, String text, int depth, int offset, java.util.List<int[]> ranges) {
         for (int i = 0; i < text.length();) {
+            if (insideLink(offset + i, ranges)) { out.append(text.charAt(i++)); continue; }
             int type = text.startsWith("```", i) ? 3 : text.charAt(i) == '*' ? 0 : text.charAt(i) == '_' ? 1 : text.charAt(i) == '~' ? 2 : -1;
             if (type >= 0 && depth < 8) {
                 String marker = MARKERS[type]; int start = i + marker.length(); int end = text.indexOf(marker, start);
+                while (end >= 0 && insideLink(offset + end, ranges)) end = text.indexOf(marker, end + marker.length());
                 if (end > start && !Character.isWhitespace(text.charAt(start)) && !Character.isWhitespace(text.charAt(end - 1))
                         && (i == 0 || !Character.isLetterOrDigit(text.charAt(i - 1)))
                         && (end + marker.length() == text.length() || !Character.isLetterOrDigit(text.charAt(end + marker.length())))) {
                     int first = out.length(); String inner = text.substring(start, end);
-                    if (type == 3) out.append(inner); else append(out, inner, depth + 1);
+                    if (type == 3) out.append(inner); else append(out, inner, depth + 1, offset + start, ranges);
                     Object span = type == 0 ? new StyleSpan(Typeface.BOLD) : type == 1 ? new StyleSpan(Typeface.ITALIC)
                             : type == 2 ? new StrikethroughSpan() : new TypefaceSpan("monospace");
                     out.setSpan(span, first, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

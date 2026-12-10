@@ -26,6 +26,13 @@
             "A exclusão só é enviada ao servidor após esse prazo. Durante a espera, a outra pessoa ainda pode ver a mensagem.",
             "Sair da conversa ou girar o aparelho não reinicia o prazo. Fotos e áudios só são removidos após a confirmação da exclusão."
           ]
+        },
+        {
+          "title": "Links nas mensagens",
+          "items": [
+            "Endereços de sites ficam destacados em azul e sublinhados; um toque abre o link no navegador.",
+            "Segurar o texto continua selecionando a mensagem, sem abrir o link. Endereços com sublinhados e parâmetros são preservados."
+          ]
         }
       ]
     },

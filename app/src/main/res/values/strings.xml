@@ -417,6 +417,7 @@
     <string name="release_history_summary">Veja o que mudou em cada versão</string>
     <string name="release_heading">Falai %1$s</string>
     <string name="release_continue">Continuar</string>
+    <string name="link_open_failed">Não foi possível abrir este link.</string>
     <string name="undo_delete">Desfazer</string>
     <string name="undo_delete_description">Desfazer exclusão</string>
     <string name="undo_delete_expired">O prazo para desfazer terminou.</string>

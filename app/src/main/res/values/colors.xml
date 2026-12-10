@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="message_link">#0077B5</color>
     <color name="message_selection_toolbar">#FFFFFF</color>
     <color name="message_selection_text">#111B21</color>
     <color name="message_selection_highlight">#4034B7F1</color>

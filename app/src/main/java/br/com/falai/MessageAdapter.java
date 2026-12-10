@@ -319,7 +319,9 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
         }
         else {
             text.setSpan(new MessageMetaSpan(c, time, status), text.length() - 1, text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            message.setText(text); bubble.addView(message);
+            if (!deleted) MessageLinks.bind(message, text, () -> selected.isEmpty() && editingId == null);
+            else message.setText(text);
+            bubble.addView(message);
         }
         message.setContentDescription(content + " " + time + (mine ? " " + c.getString(status == 3 ? R.string.message_read : status == 2 ? R.string.message_delivered : R.string.message_sent) : ""));
         android.view.View.OnLongClickListener hold = view -> { actions.accept(doc); return true; };
@@ -454,7 +456,8 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
                 root.addView(bubble, new LinearLayout.LayoutParams(-2, -2)); return;
             }
             pendingText.setSpan(new MessageMetaSpan(context, time, pendingStatus, true), pendingText.length() - 1, pendingText.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            TextView text = Ui.text(context, pendingText, 16, false); text.setTextColor(context.getColor(R.color.text_primary)); bubble.addView(text);
+            TextView text = Ui.text(context, "", 16, false); text.setTextColor(context.getColor(R.color.text_primary));
+            MessageLinks.bind(text, pendingText, () -> selected.isEmpty() && editingId == null); bubble.addView(text);
             TextView state = Ui.text(context, notice.details, 12, false); state.setGravity(Gravity.END);
             if (waiting) text.setContentDescription(notice.text + " " + time + " " + notice.details);
             if (!notice.details.isEmpty() && !waiting && pendingStatus != 1) bubble.addView(state);
