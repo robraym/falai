@@ -5,8 +5,8 @@ import android.content.SharedPreferences;
 
 /** Shared message expiration and the account's default for new conversations. */
 final class HistoryRetention {
-    static final int[] HOURS = {0, 24, 168, 2160};
-    static final int[] LABELS = {R.string.retention_off, R.string.retention_day, R.string.retention_week, R.string.retention_quarter};
+    static final int[] HOURS = {0, 6, 12, 24, 168, 2160};
+    static final int[] LABELS = {R.string.retention_off, R.string.retention_six_hours, R.string.retention_half_day, R.string.retention_day, R.string.retention_week, R.string.retention_quarter};
     private static SharedPreferences prefs(Context context) { return context.getSharedPreferences("message_defaults", Context.MODE_PRIVATE); }
     private static String key(String field) { return Backend.uid() + ":" + field; }
     static int selected(Context context) {

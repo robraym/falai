@@ -10,6 +10,7 @@ import {receiveRelease, getAppUpdate, drainRelease} from "./releases.js";
 import {PESSOA_UID, pessoaAccount, getPessoaSettings, getPessoaRecipients, setPessoaPhoto, savePessoaSchedule, deletePessoaSchedule, drainPessoa} from "./pessoa.js";
 import {getPessoaAiSettings, setPessoaAi, queuePessoaReply, processPessoaReply, drainPessoaReplies} from "./pessoa-ai.js";
 import {getPessoaAboutSettings, setPessoaAbout, syncPessoaAbout} from "./pessoa-about.js";
+import {processPessoaNudge, drainPessoaNudges} from "./pessoa-nudge.js";
 
 const VERSION = "falai-worker-1";
 let lastHealth;
@@ -94,6 +95,7 @@ export default {
         return response({messageId: result.messageId});
       }
       const result = await handlers[action](db, user, data);
+      if (result.pessoaNudgeJob) context.waitUntil(processPessoaNudge(db, env, result.pessoaNudgeJob).catch(() => console.warn("pessoa_nudge_reply_pending")));
       if (result.jobId) context.waitUntil(dispatchJob(db, env, "notificationOutbox/" + result.jobId).catch(() => console.warn("push_pending")));
       return response(result);
     } catch (error) {
@@ -103,6 +105,7 @@ export default {
   async scheduled(controller, env, context) {
     context.waitUntil((async () => {
       const db = new Firestore(env);
+      if (await drainPessoaNudges(db, env).catch(() => { console.warn("pessoa_nudge_drain_pending"); return false; })) return;
       if (await drainPessoaReplies(db, env).catch(() => { console.warn("pessoa_ai_drain_pending"); return false; })) return;
       await syncPessoaAbout(db).catch(() => console.warn("pessoa_about_pending"));
       await drainPessoa(db).catch(() => console.warn("pessoa_schedule_pending"));

@@ -2,7 +2,7 @@ import {ApiError, requireValue, validChat, validMessageId} from "./validation.js
 import {quota} from "./service.js";
 import {pruneUnread} from "./unread.js";
 
-export const TIMER_HOURS = [0, 24, 168, 2160];
+export const TIMER_HOURS = [0, 6, 12, 24, 168, 2160];
 export function expiration(chat, createdAt) {
   return TIMER_HOURS.includes(chat.timerHours) && chat.timerHours > 0 ? new Date(createdAt.getTime() + chat.timerHours * 3600000) : null;
 }

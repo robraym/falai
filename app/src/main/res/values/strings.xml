@@ -35,6 +35,8 @@
     <string name="timer_message_expired">Mensagem temporária expirada</string>
     <string name="retention_off">Desativado</string>
     <string name="retention_day">24 horas</string>
+    <string name="retention_half_day">12 horas</string>
+    <string name="retention_six_hours">6 horas</string>
     <string name="retention_week">7 dias</string>
     <string name="retention_quarter">90 dias</string>
     <string name="retention_info">O prazo escolhido passa a valer para suas próximas mensagens, inclusive nas conversas existentes. Ao enviar, os dois participantes verão o aviso da alteração. As novas mensagens da conversa desaparecerão para os dois após esse prazo. As mensagens anteriores mantêm a duração original. Você também pode mudar o prazo pelo menu ⋮ da conversa.</string>

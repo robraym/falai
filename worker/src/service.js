@@ -2,6 +2,7 @@ import {ApiError, requireValue, hash, normalizeEmail, validUid, validChat, valid
 import {validatePhoto} from "./photo.js";
 import {addUnread, consumeUnread, pruneUnread} from "./unread.js";
 import {expiration, applyLatestAccountTimer} from "./timers.js";
+import {pessoaNudgeReaction, queuePessoaNudge} from "./pessoa-nudge.js";
 
 export async function updateProfileAbout(db, user, data) {
   requireValue(typeof data.text === "string");
@@ -234,7 +235,8 @@ export async function deleteChatMedia(db, user, data) {
 export async function sendNudge(db, user, data) {
   requireValue(validChat(data.chatId) && validMessageId(data.messageId));
   const jobId = `${data.chatId}_${data.messageId}`;
-  await db.transaction(async tx => {
+  const replyId = crypto.randomUUID();
+  const dispatch = await db.transaction(async tx => {
     const messagePath = `chats/${data.chatId}/messages/${data.messageId}`;
     const limitPath = `nudgeLimits/${data.chatId}_${user.uid}`, quotaPath = `quotas/${user.uid}_nudges`;
     const [chat, existing, limit, usage] = await tx.getAll([`chats/${data.chatId}`, messagePath, limitPath, quotaPath]);
@@ -242,7 +244,8 @@ export async function sendNudge(db, user, data) {
     if (existing) {
       if (existing.data.expired) throw new ApiError(404, "not-found");
       if (existing.data.senderId !== user.uid || existing.data.kind !== "nudge") throw new ApiError(409, "already-exists");
-      return;
+      return existing.data.pessoaNudgeJob ? {pessoaNudgeJob: existing.data.pessoaNudgeJob}
+        : {jobId: existing.data.pessoaReplyId ? `${data.chatId}_${existing.data.pessoaReplyId}` : jobId};
     }
     const now = Date.now();
     if (limit?.data.sentAt?.getTime() > now - 10000) throw new ApiError(429, "nudge-cooldown");
@@ -256,23 +259,26 @@ export async function sendNudge(db, user, data) {
         {hours: chat.data.timerHours, changedBy: chat.data.timerChangedBy, createdAt, source: "account"}, false);
     }
     const expiresAt = expiration(chat.data, createdAt);
-    addUnread(chat.data, chat.data.members.find(uid => uid !== user.uid), expiresAt);
-    tx.set(messagePath, {senderId: user.uid, kind: "nudge", text, createdAt, expiresAt, expired: false, unreadTracked: true}, false);
+    const reaction = await pessoaNudgeReaction(tx, chat.data, user.uid, data.messageId);
+    if (!reaction) addUnread(chat.data, chat.data.members.find(uid => uid !== user.uid), expiresAt);
+    tx.set(messagePath, {senderId: user.uid, kind: "nudge", text, createdAt, expiresAt, expired: false, unreadTracked: !reaction,
+      ...(reaction ? {deliveredAt: createdAt, pessoaReplyId: replyId, pessoaNudgeJob: `pessoaNudgeJobs/${jobId}`} : {})}, false);
     tx.set(`chats/${data.chatId}`, {...chat.data, lastText: text, updatedAt: createdAt, lastMessageId: data.messageId,
-      lastSenderId: user.uid, lastKind: "nudge", lastExpiresAt: expiresAt, lastExpired: false, lastDeliveredAt: null, lastReadAt: null, lastDeleted: false, previewHiddenFor: []}, true);
+      lastSenderId: user.uid, lastKind: "nudge", lastExpiresAt: expiresAt, lastExpired: false, lastDeliveredAt: reaction ? createdAt : null, lastReadAt: null, lastDeleted: false, previewHiddenFor: []}, true);
     tx.set(limitPath, {sentAt: createdAt});
     tx.set(quotaPath, {start: sameHour ? usage.data.start : now, count});
-    tx.set(`notificationOutbox/${jobId}`, {chatId: data.chatId, messageId: data.messageId,
+    if (!reaction) tx.set(`notificationOutbox/${jobId}`, {chatId: data.chatId, messageId: data.messageId,
       recipientId: chat.data.members.find(uid => uid !== user.uid), event: "nudge", createdAt, expiresAt,
       nextAttemptAt: createdAt, status: "pending", attempts: 0, sentDeviceIds: []}, false);
     if (expiresAt) tx.set(`messageExpiry/${jobId}`, {chatId: data.chatId, messageId: data.messageId, expiresAt}, false);
+    return reaction ? {pessoaNudgeJob: queuePessoaNudge(tx, data.chatId, user.uid, data.messageId, replyId, reaction, createdAt)} : {jobId};
   });
-  return {messageId: data.messageId, jobId};
+  return {messageId: data.messageId, ...dispatch};
 }
 export async function registerDevice(db, user, data) {
   requireValue(typeof data.deviceId === "string" && /^[a-f0-9-]{36}$/.test(data.deviceId));
   requireValue(typeof data.token === "string" && data.token.length >= 20 && data.token.length <= 4096 && !/[\u0000-\u0020\u007f]/.test(data.token));
-  if (data.retentionHours !== undefined) requireValue([0, 24, 168, 2160].includes(data.retentionHours)
+  if (data.retentionHours !== undefined) requireValue([0, 6, 12, 24, 168, 2160].includes(data.retentionHours)
     && Number.isSafeInteger(data.retentionRevision) && data.retentionRevision >= 0);
   if (data.buildTime !== undefined) requireValue(Number.isSafeInteger(data.buildTime) && data.buildTime >= 1577836800000 && data.buildTime <= Date.now() + 86400000);
   if (data.versionName !== undefined || data.versionCode !== undefined) requireValue(typeof data.versionName === "string" && /^[A-Za-z0-9._+-]{1,40}$/.test(data.versionName)
