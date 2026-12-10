@@ -748,11 +748,12 @@ public final class MainActivity extends FalaiActivity {
         LinearLayout appUpdate = Ui.optionRow(this, R.drawable.ic_settings, getString(R.string.app_update),
                 installedApkSummary(),
                 true, view -> showAppUpdate());
-        compactSettingsRow(appUpdate); general.addView(appUpdate);
+        compactSettingsRow(appUpdate);
         addUpdateNoticeSetting(general);
         LinearLayout history = Ui.optionRow(this, R.drawable.ic_history_duration, getString(R.string.release_history),
                 getString(R.string.release_history_summary), false, view -> ReleaseHistory.show(this, false));
         compactSettingsRow(history); general.addView(history);
+        general.addView(appUpdate);
     }
     private void addUpdateNoticeSetting(LinearLayout parent) {
         androidx.appcompat.widget.SwitchCompat updates = new androidx.appcompat.widget.SwitchCompat(this);

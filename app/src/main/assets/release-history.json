@@ -15,6 +15,9 @@
             "Avisos de atualização e histórico separados em Configurações."
           ]
         }
+      ],
+      "sourceCommits": [
+        "eb000cf"
       ]
     },
     {
@@ -29,6 +32,10 @@
             "Desfazer exclusão para todos por 5 segundos."
           ]
         }
+      ],
+      "sourceCommits": [
+        "fed0664",
+        "08f3770"
       ]
     },
     {
@@ -48,6 +55,310 @@
             "Novidades e histórico de versões."
           ]
         }
+      ],
+      "sourceCommits": [
+        "77d5fb4",
+        "54534fa",
+        "e73642a",
+        "f2a620b",
+        "df3d239"
+      ]
+    },
+    {
+      "version": "2.0",
+      "date": "24/11/2026 a 08/12/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Avisos automáticos de novas versões.",
+            "Emojis animados e GIFs locais por categoria.",
+            "Envio de fotos da galeria e da câmera.",
+            "Download, compartilhamento e visualização de fotos em tela cheia.",
+            "Horário nas fotos, nos GIFs e nos emojis enviados.",
+            "Respostas diretamente pelas notificações.",
+            "Compartilhamento de conteúdo entre aplicativos.",
+            "Envio de mensagens de voz.",
+            "Transcrição local de áudio em português.",
+            "Gravação com trava, pausa e prévia do áudio.",
+            "Som ao enviar mensagens.",
+            "Opção de copiar mensagens.",
+            "Conversa com Fernando Pessoa, frases agendadas e respostas com IA.",
+            "Recado diário automático de Fernando Pessoa.",
+            "Presença e digitação de Fernando Pessoa corrigidas.",
+            "Rolagem e carregamento do histórico corrigidos.",
+            "Fila de envio offline com novas tentativas automáticas.",
+            "Horário das mensagens pendentes corrigido.",
+            "Conversa com você mesmo padronizada.",
+            "Seletores de cores, perfil e ícones reorganizados."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "a25d171",
+        "36df19a",
+        "4db49ae",
+        "cb7c8d1",
+        "f56f439",
+        "66b077d",
+        "1b5c4ad",
+        "f5dc6da",
+        "d41a204",
+        "e36d96f",
+        "e821fc1",
+        "64a8c00",
+        "d5b409e",
+        "c6ea719",
+        "27e40ba",
+        "0561048",
+        "c6746e4",
+        "269ff6b",
+        "7d908ee",
+        "b15a4ff",
+        "d45bc74",
+        "b7b8840",
+        "d33aebf",
+        "26a13b9",
+        "150ab88",
+        "a16eee7",
+        "f7418f6",
+        "4c6aa9d",
+        "6077bd3",
+        "4929779",
+        "8f46d97",
+        "702f93f",
+        "81557f1"
+      ]
+    },
+    {
+      "version": "1.5",
+      "date": "23/11/2026 a 24/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Conversas arquivadas.",
+            "Pesquisa nas conversas e dentro do chat.",
+            "Perfil dos contatos reorganizado.",
+            "Foto do contato em tela cheia.",
+            "Perfil em Configurações e navegação com duas abas.",
+            "Conversas e fotos mantidas em cache na reabertura.",
+            "Primeiros emojis animados locais.",
+            "Seletores de cores e sons mais compactos.",
+            "Edição da foto de perfil padronizada.",
+            "Fundos, margens, cabeçalhos e ícones ajustados.",
+            "Fluxo de atualização simplificado.",
+            "Dependências do aplicativo atualizadas."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "aa1c4cd",
+        "2fc9460",
+        "90b1e84",
+        "6d8ff61",
+        "0e662d2",
+        "2090c23",
+        "999df28",
+        "844a034",
+        "d0521da",
+        "1db933c"
+      ]
+    },
+    {
+      "version": "1.4",
+      "date": "23/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Avisos de mensagens temporárias corrigidos.",
+            "Prazo das mensagens sincronizado entre os participantes.",
+            "Mensagens temporárias e Chamar atenção no menu da conversa.",
+            "Opção de limpar conversa pelo menu.",
+            "Endereço de consulta das atualizações corrigido."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "d24246c",
+        "2d32a36"
+      ]
+    },
+    {
+      "version": "1.3",
+      "date": "23/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Download e instalação de atualizações pelo aplicativo.",
+            "Tela de atualização com a identidade visual do Falai.",
+            "Geração do arquivo Falai.apk.",
+            "Publicação de atualizações pelo Android Studio.",
+            "Verificação do APK antes da instalação."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "a827c5a"
+      ]
+    },
+    {
+      "version": "1.2.4",
+      "date": "23/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Atualizações identificadas pela data de geração do APK.",
+            "Deslizar a mensagem para responder.",
+            "Vibração de Chamar atenção reforçada.",
+            "Selos de presença estáveis ao trocar de aba."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "e7ad921",
+        "0b8ea99",
+        "2d07c74"
+      ]
+    },
+    {
+      "version": "1.2.3",
+      "date": "23/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Opção Sair da conta removida das configurações."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "55a79f1",
+        "1ac0382"
+      ]
+    },
+    {
+      "version": "1.2.2",
+      "date": "23/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Teste do fluxo de atualização pelo aplicativo.",
+            "Versão instalada exibida nas configurações."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "4afdc07"
+      ]
+    },
+    {
+      "version": "1.2.1",
+      "date": "23/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Reações com emojis.",
+            "Respostas com mensagem citada.",
+            "Verificação de atualizações pelo GitHub.",
+            "Progresso no carregamento inicial."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "1d9ee9c"
+      ]
+    },
+    {
+      "version": "1.2",
+      "date": "23/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Compilações de transição com os recursos da série 1.2."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "2d07c74"
+      ],
+      "sourceTags": [
+        "v1.2-apk.217640969",
+        "v1.2-apk.217641640"
+      ]
+    },
+    {
+      "version": "1.1",
+      "date": "23/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Chamar atenção com som do MSN, vibração e tremor da conversa.",
+            "Intervalo de 10 segundos entre chamadas de atenção.",
+            "Foto do remetente nas notificações.",
+            "Contagem de mensagens não lidas.",
+            "Paleta ampliada para 30 cores.",
+            "Perfil aberto ao tocar na foto dos contatos.",
+            "Nomes de perfil atualizados nas conversas.",
+            "Opção de limpar conversas.",
+            "Mensagens temporárias de 24 horas, 7 dias ou 90 dias.",
+            "Avisos interativos de mensagens temporárias.",
+            "Correções de volume e inicialização."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "d43a064",
+        "27440ce",
+        "071ce35",
+        "d83a933",
+        "a306c59",
+        "22456a4"
+      ]
+    },
+    {
+      "version": "1.0",
+      "date": "22/11/2026 a 23/11/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Login com a conta Google.",
+            "Contatos encontrados pela agenda do aparelho.",
+            "Conversas individuais com mensagens em tempo real.",
+            "Notificações com o texto da mensagem.",
+            "Confirmações de envio, entrega e leitura.",
+            "Perfil com foto, nome, e-mail e recado.",
+            "Edição e exclusão de mensagens.",
+            "Exclusão de conversas.",
+            "Pesquisa nas conversas e mensagens.",
+            "Presença online, último acesso e indicação de digitação.",
+            "Emojis por categoria e lista de recentes.",
+            "Toque ICQ e sons personalizados com prévia e volume.",
+            "Cores e tamanho do texto configuráveis.",
+            "Tema conforme o aparelho e papel de parede das conversas.",
+            "Ícone, navegação e notificações ajustados."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "39361dd",
+        "691c090",
+        "75d88fe",
+        "5645b68",
+        "2299dc5",
+        "e2551d4",
+        "2b9aae0",
+        "3c677bc",
+        "e628f1e",
+        "768f0fc"
       ]
     }
   ]
