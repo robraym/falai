@@ -166,7 +166,7 @@ As versões públicas usam somente dois números separados por ponto: `1.2`, `1.
 
 ### Novidades e histórico de versões
 
-A partir da versão 2.1, as novidades aparecem na primeira abertura da versão e continuam disponíveis em **Configurações → Atualização do aplicativo → Histórico de versões**, mesmo sem internet. Após fechar a apresentação, ela não se repete em cada abertura ou recompilação da mesma versão pública.
+A partir da versão 2.1, as novidades aparecem na primeira abertura da versão e continuam disponíveis em **Configurações → Histórico de versões**, mesmo sem internet. Após fechar a apresentação, ela não se repete em cada abertura ou recompilação da mesma versão pública.
 
 O registro é `app/src/main/assets/release-history.json`: adicione uma entrada por versão, com data, categorias e alterações, preservando as anteriores. Esse arquivo integra o APK e também fornece o texto da publicação no GitHub Releases. A tarefa `publicarAtualizacao` recusa publicar uma versão sem sua entrada correspondente. O histórico começa em 2.1; versões antigas não recebem descrições reconstruídas sem registro.
 

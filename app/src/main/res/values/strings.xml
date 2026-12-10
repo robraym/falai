@@ -417,6 +417,19 @@
     <string name="release_history_summary">Veja o que mudou em cada versão</string>
     <string name="release_heading">Falai %1$s</string>
     <string name="release_continue">Continuar</string>
+    <string name="conversation_action_failure">Não foi possível concluir a ação em algumas conversas. Elas continuam selecionadas.</string>
+    <plurals name="selected_conversations_count">
+        <item quantity="one">%1$d conversa selecionada</item>
+        <item quantity="other">%1$d conversas selecionadas</item>
+    </plurals>
+    <plurals name="clear_chats_question">
+        <item quantity="one">Limpar esta conversa só para você?</item>
+        <item quantity="other">Limpar estas %1$d conversas só para você? Elas continuarão na lista e o histórico das outras pessoas será preservado.</item>
+    </plurals>
+    <plurals name="delete_chats_question">
+        <item quantity="one">Excluir esta conversa só para você?</item>
+        <item quantity="other">Excluir estas %1$d conversas só para você? O histórico das outras pessoas será preservado.</item>
+    </plurals>
     <string name="link_open_failed">Não foi possível abrir este link.</string>
     <string name="undo_delete">Desfazer</string>
     <string name="undo_delete_description">Desfazer exclusão</string>

@@ -45,6 +45,7 @@ public final class MainActivity extends FalaiActivity {
     private LinearLayout root, body;
     private View conversationsSplash;
     private TextView messageSoundSummary;
+    private TextView updateNoticeWarning;
     private ListenerRegistration chatsListener;
     private ChatPreviewResolver chatPreviews;
     private ListenerRegistration defaultTimerListener;
@@ -62,11 +63,21 @@ public final class MainActivity extends FalaiActivity {
     private android.os.CancellationSignal googleCancellation;
     private Runnable retentionRefresh;
     private String chatQuery = "", contactQuery = "";
+    private RowsAdapter conversationRows;
+    private View normalConversationHeading;
+    private LinearLayout conversationActionsHeader;
+    private final androidx.activity.OnBackPressedCallback conversationSelectionBack = new androidx.activity.OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() { clearConversationSelection(); }
+    };
     public static final class ConversationState extends androidx.lifecycle.ViewModel {
         final List<DocumentSnapshot> documents = new ArrayList<>();
         final Map<String, com.google.firebase.Timestamp> locallyCleared = new java.util.HashMap<>(); String owner = "";
         final Map<String, Boolean> archiveOverrides = new java.util.HashMap<>();
         final Map<String, ChatPreviewResolver.Result> previews = new java.util.HashMap<>();
+        final java.util.LinkedHashSet<String> selected = new java.util.LinkedHashSet<>();
+        final androidx.lifecycle.MutableLiveData<Integer> actionChanges = new androidx.lifecycle.MutableLiveData<>(0);
+        boolean actionBusy, actionFailed;
+        String actionToken = "";
     }
     private ConversationState chatState;
     private List<DocumentSnapshot> cachedChats;
@@ -92,6 +103,7 @@ public final class MainActivity extends FalaiActivity {
 
     @Override protected void onPostResume() {
         super.onPostResume();
+        refreshUpdateNoticeWarning();
         if (!releaseAnnouncementOpen && !selectingContact && !getIntent().hasExtra("chatId")
                 && !getIntent().hasExtra("appUpdate") && ReleaseHistory.needsAnnouncement(this)) {
             releaseAnnouncementOpen = true;
@@ -104,10 +116,16 @@ public final class MainActivity extends FalaiActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getOnBackPressedDispatcher().addCallback(this, archiveBack);
+        getOnBackPressedDispatcher().addCallback(this, conversationSelectionBack);
         showingArchived = state != null && state.getBoolean("showingArchived", false);
         appUpdates = new AppUpdateController(this);
         if (state != null && state.getBoolean("updateDialog", false)) appUpdates.restore();
         chatState = new androidx.lifecycle.ViewModelProvider(this).get(ConversationState.class); cachedChats = chatState.documents;
+        chatState.actionChanges.observe(this, ignored -> {
+            if (!home || tab != 0 || selectingContact || normalConversationHeading == null) return;
+            if (retentionRefresh != null) retentionRefresh.run();
+            updateConversationSelection();
+        });
         selectingContact = getIntent().getBooleanExtra("selectContact", false);
         if (state != null) { tab = state.getInt("tab"); chatQuery = state.getString("chatQuery", ""); contactQuery = state.getString("contactQuery", ""); }
         if (!Backend.ready()) { page(getString(R.string.app_name)); info(R.string.not_ready_title, R.string.not_ready_body); return; }
@@ -143,6 +161,9 @@ public final class MainActivity extends FalaiActivity {
         ContactsRepository.clear(); contacts = null; contactsAt = 0; if (home && tab == 1) showHome(1);
     }
     private void page(String title) {
+        updateNoticeWarning = null;
+        conversationSelectionBack.setEnabled(false);
+        conversationRows = null; normalConversationHeading = null; conversationActionsHeader = null;
         archiveBack.setEnabled(false);
         dismissConversationsSplash();
         detach(); generation++; root = Ui.root(this); root.addView(Ui.heading(this, title));
@@ -278,6 +299,7 @@ public final class MainActivity extends FalaiActivity {
     }
     private void showHome(int selected) {
         if (Backend.uid().isEmpty()) { showLogin(); return; }
+        if (selected != 0 && chatState != null) chatState.selected.clear();
         if (selected == 3) { showHome(2); return; }
         if (!selectingContact && selected == 1) { showHome(0); return; }
         home = true; tab = selectingContact ? 1 : selected;
@@ -334,13 +356,15 @@ public final class MainActivity extends FalaiActivity {
         list.setClipToPadding(false); list.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 9)); parent.addView(list, new LinearLayout.LayoutParams(-1, 0, 1)); return list;
     }
     private void showChats() {
-        if (!chatState.owner.equals(Backend.uid())) { cachedChats.clear(); chatState.locallyCleared.clear(); chatState.archiveOverrides.clear(); chatState.previews.clear(); chatState.owner = Backend.uid(); }
+        if (!chatState.owner.equals(Backend.uid())) { cachedChats.clear(); chatState.locallyCleared.clear(); chatState.archiveOverrides.clear(); chatState.previews.clear(); chatState.selected.clear(); chatState.actionBusy = false; chatState.actionFailed = false; chatState.actionToken = ""; chatState.owner = Backend.uid(); }
+        normalConversationHeading = root.getChildAt(0);
         chatPreviews = new ChatPreviewResolver(Backend.uid(), chatState.previews, () -> { if (retentionRefresh != null) retentionRefresh.run(); });
         FrameLayout area = new FrameLayout(this); body.addView(area, new LinearLayout.LayoutParams(-1, -1));
         LinearLayout content = Ui.column(this); area.addView(content, new FrameLayout.LayoutParams(-1, -1));
         int current = generation; TextView state = Ui.text(this, getString(R.string.loading), 14, false); state.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), 0, Ui.dp(this, 12)); content.addView(state);
         state.setVisibility(View.GONE);
-        RowsAdapter adapter = new RowsAdapter(); RecyclerView conversations = list(content, adapter);
+        RowsAdapter adapter = new RowsAdapter(); conversationRows = adapter;
+        RecyclerView conversations = list(content, adapter);
         conversations.setPadding(conversations.getPaddingLeft(), conversations.getPaddingTop(), conversations.getPaddingRight(), Ui.dp(this, 88));
         ImageButton start = new ImageButton(this); start.setImageResource(R.drawable.ic_new_chat);
         start.setContentDescription(getString(R.string.start_conversation)); start.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -353,12 +377,20 @@ public final class MainActivity extends FalaiActivity {
         start.setOnClickListener(v -> startActivity(new Intent(this, MainActivity.class).putExtra("selectContact", true)));
         if (showingArchived) { start.setVisibility(View.GONE); conversations.setPadding(0, conversations.getPaddingTop(), 0, Ui.dp(this, 9)); }
         EditText search = attachSearch(content); search.setText(showingArchived ? "" : chatQuery);
-        LinearLayout archives = Ui.row(this); archives.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
+        LinearLayout archives = Ui.row(this); archives.setGravity(Gravity.CENTER_VERTICAL);
+        // The outline icon has internal whitespace; a shorter row matches the visible avatar gaps.
+        archives.setMinimumHeight(Ui.dp(this, 60));
+        archives.setPadding(0, Ui.dp(this, 7), 0, Ui.dp(this, 7));
         ImageView archiveIcon = new ImageView(this); archiveIcon.setImageResource(R.drawable.ic_archive);
         archiveIcon.setImageTintList(android.content.res.ColorStateList.valueOf(Appearance.primary(this)));
-        archives.addView(archiveIcon, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
-        TextView archiveLabel = Ui.text(this, getString(R.string.archived_chats), 16, false);
-        archiveLabel.setPadding(Ui.dp(this, 24), 0, 0, 0); archives.addView(archiveLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        archiveIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        archiveIcon.setPadding(0, 0, 0, 0);
+        archives.addView(archiveIcon, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46)));
+        TextView archiveLabel = Ui.text(this, getString(R.string.archived_chats), 16, true);
+        archiveLabel.setTextColor(getColor(R.color.text_primary));
+        archiveLabel.setGravity(Gravity.CENTER_VERTICAL);
+        archiveLabel.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 2), 0);
+        archives.addView(archiveLabel, new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1));
         TextView archiveCount = Ui.text(this, "", 13, true); archiveCount.setTextColor(Appearance.primary(this)); archives.addView(archiveCount);
         archives.setFocusable(true); archives.setOnClickListener(v -> { showingArchived = true; showHome(0); });
         content.addView(archives, 1); archives.setVisibility(View.GONE);
@@ -368,8 +400,14 @@ public final class MainActivity extends FalaiActivity {
             List<RowsAdapter.Row> filtered = new ArrayList<>(); String value = searchable(search.getText().toString());
             for (RowsAdapter.Row row : allRows) if ((showingArchived ? archivedIds.contains(row.key) : !value.isEmpty() || !archivedIds.contains(row.key))
                     && searchable(ProfileNameView.current(row.avatarUid, row.name) + (row.avatarUid.equals(Backend.uid()) ? " você" : "") + " " + row.detail).contains(value)) filtered.add(row);
-            archives.setVisibility(!showingArchived && value.isEmpty() && !archivedIds.isEmpty() ? View.VISIBLE : View.GONE);
+            boolean archivesVisible = !showingArchived && value.isEmpty() && !archivedIds.isEmpty();
+            archives.setVisibility(archivesVisible ? View.VISIBLE : View.GONE);
+            conversations.setPadding(conversations.getPaddingLeft(), archivesVisible ? 0 : Ui.dp(this, 4), conversations.getPaddingRight(), conversations.getPaddingBottom());
+            java.util.Set<String> visibleKeys = new java.util.HashSet<>();
+            for (RowsAdapter.Row row : filtered) visibleKeys.add(row.key);
+            chatState.selected.retainAll(visibleKeys);
             adapter.submit(filtered); state.setVisibility(filtered.isEmpty() && (showingArchived || !value.isEmpty() || archivedIds.isEmpty()) ? View.VISIBLE : View.GONE);
+            updateConversationSelection();
             state.setText(value.isEmpty() ? showingArchived ? R.string.empty_archived_chats : R.string.empty_chats_body : R.string.no_search_results);
         };
         java.util.function.Consumer<List<DocumentSnapshot>> display = docs -> {
@@ -458,6 +496,7 @@ public final class MainActivity extends FalaiActivity {
                     cachedChats.clear(); cachedChats.addAll(snap.getDocuments()); display.accept(cachedChats);
                     dismissConversationsSplash();
                 });
+        updateConversationSelection();
     }
     private EditText attachSearch(LinearLayout content) {
         content.setFocusableInTouchMode(true);
@@ -474,32 +513,106 @@ public final class MainActivity extends FalaiActivity {
     }
     private static String searchable(String value) { return java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(java.util.Locale.ROOT); }
     private void chatActions(String id) {
-        com.google.firebase.Timestamp previous = null;
-        for (DocumentSnapshot doc : cachedChats) if (doc.getId().equals(id)) previous = doc.getTimestamp("updatedAt");
-        final com.google.firebase.Timestamp lastMessage = previous;
-        boolean archived = ArchivedChats.contains(this, Backend.uid(), id);
-        new AlertDialog.Builder(this).setItems(new String[]{getString(R.string.delete_chat), getString(R.string.clear_chat), getString(archived ? R.string.unarchive_chat : R.string.archive_chat), getString(R.string.cancel)}, (dialog, choice) -> {
-            if (choice == 3) return;
-            if (choice == 2) {
-                String owner = Backend.uid();
-                Backend.call("archiveConversation", Backend.data("chatId", id, "archived", !archived)).addOnCompleteListener(this, task -> {
-                    if (!owner.equals(Backend.uid())) return;
-                    if (task.isSuccessful()) {
-                        chatState.archiveOverrides.put(id, !archived); ArchivedChats.save(this, owner, id, !archived);
-                        if (home && tab == 0) showHome(0);
-                    } else toast(Backend.error(this, task.getException()));
-                }); return;
-            }
-            boolean clear = choice == 1;
-            new AlertDialog.Builder(this).setMessage(clear ? R.string.clear_chat_question : R.string.delete_chat_question).setNegativeButton(R.string.cancel, null).setPositiveButton(clear ? R.string.clear_chat : R.string.delete_chat, (confirmation, button) ->
-                Backend.call(clear ? "clearConversation" : "deleteConversation", Backend.data("chatId", id)).addOnCompleteListener(this, task -> {
-                    if (task.isSuccessful()) {
-                        if (!clear) { ChatDrafts.clear(this, Backend.uid(), id); if (lastMessage != null) chatState.locallyCleared.put(id, lastMessage); cachedChats.removeIf(doc -> doc.getId().equals(id)); }
-                        showHome(0);
-                    }
-                    else toast(Backend.error(this, task.getException()));
-                })).show();
-        }).show();
+        if (chatState.actionBusy) return;
+        if (chatState.selected.isEmpty()) {
+            View focused = getCurrentFocus(); if (focused != null) focused.clearFocus();
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(root.getWindowToken(), 0);
+        }
+        if (!chatState.selected.remove(id)) chatState.selected.add(id);
+        updateConversationSelection();
+    }
+    private void clearConversationSelection() {
+        chatState.selected.clear(); updateConversationSelection();
+    }
+    private List<DocumentSnapshot> selectedConversations() {
+        List<DocumentSnapshot> selected = new ArrayList<>();
+        for (DocumentSnapshot doc : cachedChats) if (chatState.selected.contains(doc.getId())) selected.add(doc);
+        return selected;
+    }
+    private void conversationActionIcon(int icon, int label, View.OnClickListener click) {
+        ImageButton button = Ui.icon(this, icon, label, click);
+        button.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.message_selection_text)));
+        button.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Appearance.ripple(this)), null,
+                new android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE)));
+        button.setEnabled(!chatState.actionBusy);
+        conversationActionsHeader.addView(button, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+    }
+    private void updateConversationSelection() {
+        if (normalConversationHeading == null || conversationRows == null) return;
+        if (chatState.actionFailed) { chatState.actionFailed = false; toast(getString(R.string.conversation_action_failure)); }
+        conversationRows.setSelected(chatState.selected);
+        boolean active = !chatState.selected.isEmpty(); conversationSelectionBack.setEnabled(active);
+        if (!active) {
+            if (conversationActionsHeader != null && conversationActionsHeader.getParent() == root) root.removeView(conversationActionsHeader);
+            if (normalConversationHeading.getParent() == null) root.addView(normalConversationHeading, 0);
+            return;
+        }
+        if (conversationActionsHeader == null) {
+            conversationActionsHeader = Ui.row(this); conversationActionsHeader.setGravity(Gravity.CENTER_VERTICAL);
+            conversationActionsHeader.setMinimumHeight(Math.max(Ui.dp(this, 56), normalConversationHeading.getHeight()));
+            conversationActionsHeader.setBackgroundColor(getColor(R.color.message_selection_toolbar));
+        }
+        if (normalConversationHeading.getParent() == root) root.removeView(normalConversationHeading);
+        if (conversationActionsHeader.getParent() == null) root.addView(conversationActionsHeader, 0, new LinearLayout.LayoutParams(-1, -2));
+        conversationActionsHeader.removeAllViews();
+        ImageButton back = Ui.icon(this, R.drawable.ic_back, R.string.cancel, view -> clearConversationSelection());
+        back.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.message_selection_text)));
+        back.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Appearance.ripple(this)), null, new android.graphics.drawable.ColorDrawable(android.graphics.Color.WHITE)));
+        conversationActionsHeader.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        TextView count = Ui.text(this, String.valueOf(chatState.selected.size()), 20, false);
+        count.setTextColor(getColor(R.color.message_selection_text));
+        count.setContentDescription(getResources().getQuantityString(R.plurals.selected_conversations_count, chatState.selected.size(), chatState.selected.size()));
+        conversationActionsHeader.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
+        List<DocumentSnapshot> targets = selectedConversations();
+        boolean allArchived = !targets.isEmpty() && targets.stream().allMatch(this::isArchived);
+        conversationActionIcon(allArchived ? R.drawable.ic_unarchive : R.drawable.ic_archive,
+                allArchived ? R.string.unarchive_chat : R.string.archive_chat,
+                view -> runConversationAction(targets, "archive", !allArchived));
+        conversationActionIcon(R.drawable.ic_clear_chat, R.string.clear_chat, view -> confirmConversationAction(targets, true));
+        conversationActionIcon(R.drawable.ic_recording_delete, R.string.delete_chat, view -> confirmConversationAction(targets, false));
+    }
+    private void confirmConversationAction(List<DocumentSnapshot> targets, boolean clear) {
+        if (chatState.actionBusy || targets.isEmpty()) return;
+        CharSequence question = targets.size() == 1 ? getString(clear ? R.string.clear_chat_question : R.string.delete_chat_question)
+                : getResources().getQuantityString(clear ? R.plurals.clear_chats_question : R.plurals.delete_chats_question, targets.size(), targets.size());
+        new AlertDialog.Builder(this, R.style.Theme_Falai_SelectionDialog).setMessage(question)
+                .setNegativeButton(R.string.cancel, null).setPositiveButton(clear ? R.string.clear_chat : R.string.delete_chat,
+                        (dialog, which) -> runConversationAction(targets, clear ? "clear" : "delete", false)).show();
+    }
+    private void runConversationAction(List<DocumentSnapshot> targets, String action, boolean archived) {
+        if (chatState.actionBusy || targets.isEmpty()) return;
+        String owner = Backend.uid(), token = java.util.UUID.randomUUID().toString();
+        ConversationState operationState = chatState;
+        operationState.actionBusy = true; operationState.actionToken = token; updateConversationSelection();
+        android.content.Context app = getApplicationContext();
+        java.util.Set<String> failed = new java.util.LinkedHashSet<>();
+        com.google.android.gms.tasks.Task<Void> chain = com.google.android.gms.tasks.Tasks.forResult(null);
+        for (DocumentSnapshot doc : targets) chain = chain.continueWithTask(ignored -> {
+            if (!owner.equals(Backend.uid()) || !token.equals(operationState.actionToken)) return com.google.android.gms.tasks.Tasks.forResult(null);
+            String endpoint = "archive".equals(action) ? "archiveConversation" : "clear".equals(action) ? "clearConversation" : "deleteConversation";
+            Map<String, Object> data = Backend.data("chatId", doc.getId());
+            if ("archive".equals(action)) data.put("archived", archived);
+            return Backend.call(endpoint, data).continueWith(done -> {
+                if (!token.equals(operationState.actionToken)) return (Void) null;
+                if (!done.isSuccessful()) failed.add(doc.getId());
+                else if ("archive".equals(action)) {
+                    operationState.archiveOverrides.put(doc.getId(), archived); ArchivedChats.save(app, owner, doc.getId(), archived);
+                } else if ("delete".equals(action)) {
+                    ChatDrafts.clear(app, owner, doc.getId());
+                    if (doc.getTimestamp("updatedAt") != null) operationState.locallyCleared.put(doc.getId(), doc.getTimestamp("updatedAt"));
+                    operationState.documents.removeIf(cached -> cached.getId().equals(doc.getId()));
+                }
+                return (Void) null;
+            });
+        });
+        chain.addOnCompleteListener(done -> {
+            if (!token.equals(operationState.actionToken)) return;
+            operationState.actionBusy = false; operationState.selected.clear();
+            if (owner.equals(Backend.uid())) operationState.selected.addAll(failed);
+            operationState.actionFailed = !failed.isEmpty();
+            operationState.actionChanges.setValue(operationState.actionChanges.getValue() + 1);
+        });
     }
     private boolean isArchived(DocumentSnapshot chat) {
         Object value = chat.get("archivedFor");
@@ -636,6 +749,37 @@ public final class MainActivity extends FalaiActivity {
                 installedApkSummary(),
                 true, view -> showAppUpdate());
         compactSettingsRow(appUpdate); general.addView(appUpdate);
+        addUpdateNoticeSetting(general);
+        LinearLayout history = Ui.optionRow(this, R.drawable.ic_history_duration, getString(R.string.release_history),
+                getString(R.string.release_history_summary), false, view -> ReleaseHistory.show(this, false));
+        compactSettingsRow(history); general.addView(history);
+    }
+    private void addUpdateNoticeSetting(LinearLayout parent) {
+        androidx.appcompat.widget.SwitchCompat updates = new androidx.appcompat.widget.SwitchCompat(this);
+        updates.setChecked(UpdateNotice.enabled(this)); updates.setMinHeight(Ui.dp(this, 48));
+        updates.setThumbTintList(new android.content.res.ColorStateList(new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{Appearance.primary(this), getColor(R.color.text_secondary)}));
+        updates.setContentDescription(getString(R.string.apk_update_notifications));
+        LinearLayout setting = Ui.optionRow(this, R.drawable.ic_app_update, getString(R.string.apk_update_notifications),
+                getString(R.string.apk_update_notifications_summary), false, null);
+        compactSettingsRow(setting);
+        setting.addView(updates, new LinearLayout.LayoutParams(-2, Ui.dp(this, 48)));
+        updates.setOnCheckedChangeListener((button, checked) -> { UpdateNotice.setEnabled(this, checked); refreshUpdateNoticeWarning(); });
+        setting.setOnClickListener(view -> updates.setChecked(!updates.isChecked()));
+        parent.addView(setting);
+        updateNoticeWarning = Ui.text(this, getString(R.string.apk_update_notifications_blocked), 12, false);
+        updateNoticeWarning.setTextColor(Appearance.primary(this));
+        updateNoticeWarning.setPadding(Ui.dp(this, 58), 0, Ui.dp(this, 8), Ui.dp(this, 8));
+        updateNoticeWarning.setFocusable(true);
+        updateNoticeWarning.setOnClickListener(view -> {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            if (Build.VERSION.SDK_INT >= 26) startActivity(intent);
+            else startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        });
+        parent.addView(updateNoticeWarning); refreshUpdateNoticeWarning();
+    }
+    private void refreshUpdateNoticeWarning() {
+        if (updateNoticeWarning != null) updateNoticeWarning.setVisibility(UpdateNotice.enabled(this) && UpdateNotice.notificationsBlocked(this) ? View.VISIBLE : View.GONE);
     }
     void compactSettingsRow(LinearLayout row) {
         row.setMinimumHeight(Ui.dp(this, 54));
