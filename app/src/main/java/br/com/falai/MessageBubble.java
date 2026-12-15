@@ -11,7 +11,10 @@ final class MessageBubble extends Drawable {
     private final Path shape = new Path();
     MessageBubble(Context context, boolean mine) {
         this.mine = mine; density = context.getResources().getDisplayMetrics().density;
-        paint.setColor(mine ? (Appearance.selected(context) == 0 ? context.getColor(R.color.bubble_sent) : Appearance.soft(context)) : context.getColor(R.color.bubble_received));
+        paint.setColor(color(context, mine));
+    }
+    static int color(Context context, boolean mine) {
+        return mine ? (Appearance.selected(context) == 0 ? context.getColor(R.color.bubble_sent) : Appearance.soft(context)) : context.getColor(R.color.bubble_received);
     }
     @Override protected void onBoundsChange(Rect bounds) {
         float tail = Math.min(6 * density, bounds.width() / 4f);

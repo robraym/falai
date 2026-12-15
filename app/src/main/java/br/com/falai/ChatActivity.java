@@ -1078,9 +1078,28 @@ public final class ChatActivity extends FalaiActivity {
     }
     private void saveReaction(DocumentSnapshot doc, String emoji) {
         if (!reacting.add(doc.getId())) return;
+        if (emoji == null && currentReaction(doc) != null) {
+            RecyclerView.ViewHolder holder = messages.findViewHolderForAdapterPosition(adapter.findPosition(doc.getId()));
+            if (holder instanceof MessageAdapter.Holder && ((MessageAdapter.Holder) holder).reactions != null) {
+                Object values = doc.get("reactions");
+                boolean last = values instanceof java.util.Map && ((java.util.Map<?, ?>) values).size() == 1;
+                ReactionBurst.remove(((MessageAdapter.Holder) holder).reactions, last);
+            }
+        }
+        if (emoji != null && !emoji.equals(currentReaction(doc))) adapter.expectReactionAnimation(doc.getId(), emoji);
         Backend.call("setMessageReaction", Backend.data("chatId", chatId, "messageId", doc.getId(),
                 "emoji", emoji == null ? org.json.JSONObject.NULL : emoji)).addOnCompleteListener(task -> {
             reacting.remove(doc.getId());
+            if (!task.isSuccessful()) {
+                adapter.cancelReactionAnimation(doc.getId(), emoji);
+                if (emoji == null) {
+                    RecyclerView.ViewHolder holder = messages.findViewHolderForAdapterPosition(adapter.findPosition(doc.getId()));
+                    if (holder instanceof MessageAdapter.Holder && ((MessageAdapter.Holder) holder).reactions != null) {
+                        View badge = ((MessageAdapter.Holder) holder).reactions;
+                        badge.animate().cancel(); badge.setAlpha(1f); badge.setScaleX(1f); badge.setScaleY(1f);
+                    }
+                }
+            }
             if (!task.isSuccessful() && getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                 Toast.makeText(this, Backend.error(this, task.getException()), Toast.LENGTH_LONG).show();
             }

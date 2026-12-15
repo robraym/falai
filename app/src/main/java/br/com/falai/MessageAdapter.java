@@ -43,6 +43,16 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
     private final List<Notice> outgoing = new ArrayList<>();
     private final List<Item> items = new ArrayList<>();
     private final java.util.Set<String> animateOutgoing = new java.util.HashSet<>();
+    private final java.util.Map<String, String> reactionAnimations = new java.util.HashMap<>();
+    private final java.util.Map<String, Long> reactionAnimationTimes = new java.util.HashMap<>();
+    void expectReactionAnimation(String messageId, String emoji) {
+        reactionAnimations.put(messageId, emoji); reactionAnimationTimes.put(messageId, android.os.SystemClock.elapsedRealtime());
+    }
+    void cancelReactionAnimation(String messageId, String emoji) {
+        if (java.util.Objects.equals(reactionAnimations.get(messageId), emoji)) {
+            reactionAnimations.remove(messageId); reactionAnimationTimes.remove(messageId);
+        }
+    }
     private String editingId;
     private final java.util.Set<String> pendingDeletions = new java.util.HashSet<>();
     void setPendingDeletions(java.util.Set<String> ids) {
@@ -345,9 +355,7 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
                 TextView badge = Ui.text(c, label, 13, false);
                 holder.reactions = badge;
                 badge.setPadding(Ui.dp(c, 8), Ui.dp(c, 3), Ui.dp(c, 8), Ui.dp(c, 3));
-                badge.setBackground(new android.graphics.drawable.RippleDrawable(
-                        android.content.res.ColorStateList.valueOf(Appearance.ripple(c)),
-                        Ui.shape(c, reactions.containsKey(uid) ? R.color.action_green_soft : R.color.card, 14), null));
+                badge.setShadowLayer(Ui.dp(c, 2), 0, Ui.dp(c, 1), 0x99000000);
                 badge.setContentDescription(c.getString(R.string.message_reactions, label));
                 badge.setOnClickListener(view -> actions.accept(doc));
                 LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(-2, -2);
@@ -355,6 +363,14 @@ final class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.Holder> {
                 badgeParams.setMarginStart(Ui.dp(c, mine ? 0 : 8));
                 badgeParams.setMarginEnd(Ui.dp(c, mine ? 8 : 0));
                 root.addView(badge, badgeParams);
+                String expected = reactionAnimations.get(doc.getId());
+                Long started = reactionAnimationTimes.get(doc.getId());
+                if (expected != null && started != null && android.os.SystemClock.elapsedRealtime() - started > 10000) {
+                    cancelReactionAnimation(doc.getId(), expected);
+                } else if (expected != null && expected.equals(reactions.get(uid))) {
+                    cancelReactionAnimation(doc.getId(), expected);
+                    badge.post(() -> { if (badge.getParent() == root && badge.isAttachedToWindow()) ReactionBurst.play(badge); });
+                }
             }
         }
     }
