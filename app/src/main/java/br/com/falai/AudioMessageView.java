@@ -77,7 +77,6 @@ final class AudioMessageView extends LinearLayout {
     private void load() {
         if (loading || !owner.equals(Backend.uid())) return;
         if (ChatAudio.file(getContext(), id).isFile()) { progress.load(ChatAudio.file(getContext(), id), duration); if (wantPlay) play(); return; }
-        if (mine) { if (wantPlay) error(); return; }
         loading = true; showBusy(true);
         ChatAudio.fetch(getContext(), chat, id).addOnCompleteListener(task -> {
             loading = false; if (!isAttachedToWindow() || !owner.equals(Backend.uid())) return;

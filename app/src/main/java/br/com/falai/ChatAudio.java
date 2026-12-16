@@ -22,7 +22,7 @@ final class ChatAudio {
         task = task.onSuccessTask(ignored -> {
             if (!owner.equals(Backend.uid())) return com.google.android.gms.tasks.Tasks.forException(new java.io.IOException("account-changed"));
             Transcription.received(app, owner, id);
-            return Backend.call("deleteChatMedia", Backend.data("chatId", chat, "messageId", id)).continueWith(done -> (Void) null);
+            return com.google.android.gms.tasks.Tasks.forResult(null);
         });
         transfers.put(key, task); task.addOnCompleteListener(done -> { synchronized (ChatAudio.class) { transfers.remove(key); } }); return task;
     }
