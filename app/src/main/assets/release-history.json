@@ -1,6 +1,36 @@
 {
   "releases": [
     {
+      "version": "2.5",
+      "date": "19/12/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Botão voltar de Arquivadas igual ao da conversa."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "89a1136"
+      ]
+    },
+    {
+      "version": "2.4",
+      "date": "19/12/2026",
+      "sections": [
+        {
+          "title": "Teste de atualização",
+          "items": [
+            "Versão de teste para conferir a atualização do Falai."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "89a1136"
+      ]
+    },
+    {
       "version": "2.3",
       "date": "09/12/2026",
       "sections": [
