@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2.6",
+      "date": "19/12/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Ícone de Arquivadas igual ao do WhatsApp."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "a9923b2"
+      ]
+    },
+    {
       "version": "2.5",
       "date": "19/12/2026",
       "sections": [

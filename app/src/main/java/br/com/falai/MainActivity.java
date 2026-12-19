@@ -388,14 +388,14 @@ public final class MainActivity extends FalaiActivity {
         archives.setMinimumHeight(Ui.dp(this, 60));
         archives.setPadding(0, Ui.dp(this, 7), 0, Ui.dp(this, 7));
         ImageView archiveIcon = new ImageView(this); archiveIcon.setImageResource(R.drawable.ic_archive);
-        archiveIcon.setImageTintList(android.content.res.ColorStateList.valueOf(Appearance.primary(this)));
+        archiveIcon.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text_secondary)));
         archiveIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         archiveIcon.setPadding(0, 0, 0, 0);
-        archives.addView(archiveIcon, new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46)));
+        archives.addView(archiveIcon, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
         TextView archiveLabel = Ui.text(this, getString(R.string.archived_chats), 16, true);
         archiveLabel.setTextColor(getColor(R.color.text_primary));
         archiveLabel.setGravity(Gravity.CENTER_VERTICAL);
-        archiveLabel.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 2), 0);
+        archiveLabel.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 2), 0);
         archives.addView(archiveLabel, new LinearLayout.LayoutParams(0, Ui.dp(this, 46), 1));
         TextView archiveCount = Ui.text(this, "", 13, true); archiveCount.setTextColor(Appearance.primary(this)); archives.addView(archiveCount);
         archives.setFocusable(true); archives.setOnClickListener(v -> { showingArchived = true; showHome(0); });
