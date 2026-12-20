@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "2.7",
+      "date": "19/12/2026",
+      "sections": [
+        {
+          "title": "Melhorias e correções",
+          "items": [
+            "Alinhamento do cabeçalho de Arquivadas."
+          ]
+        }
+      ],
+      "sourceCommits": [
+        "112df4d"
+      ]
+    },
+    {
       "version": "2.6",
       "date": "19/12/2026",
       "sections": [

@@ -312,16 +312,9 @@ public final class MainActivity extends FalaiActivity {
         root.setBackground(new SoftGlowBackground(this));
         if (!selectingContact && showingArchived) {
             archiveBack.setEnabled(true);
-            View heading = root.getChildAt(0); root.removeViewAt(0);
-            LinearLayout header = Ui.row(this);
-            android.widget.ImageButton back = Ui.icon(this, R.drawable.ic_back, R.string.back, v -> { showingArchived = false; showHome(0); });
-            back.setBackground(new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(Appearance.ripple(this)), null,
-                    Ui.shape(this, R.color.card, 24)));
-            back.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.text_primary)));
-            back.setPadding(Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
-            header.addView(back, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 48)));
-            header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(header, 0);
+            root.removeViewAt(0);
+            root.addView(Ui.backHeading(this, getString(R.string.archived_chats),
+                    v -> { showingArchived = false; showHome(0); }), 0);
             showChats(); return;
         }
         if (selectingContact) {
