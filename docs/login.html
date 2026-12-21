@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>Falaí — login uma vez</title>
+<body style="font-family:sans-serif;max-width:640px;margin:40px auto;padding:0 16px">
+<h2>Falaí: login uma vez (conta do Rob)</h2>
+<p>Serve para a Muse pessoal conseguir ler só as conversas do Rob e enviar
+mensagem nova sem depender da notificação. Cole a chave web do Firebase
+(a <code>current_key</code> do google-services.json), entre com a conta Google
+que o Rob usa no Falaí e guarde o token mostrado <b>no cofre seguro</b> —
+nunca no chat, nunca no Git. Quem tiver esse token age como o Rob no Falaí.</p>
+<input id="key" placeholder="FALAI_API_KEY" style="width:100%;padding:10px">
+<button id="go" style="padding:10px 18px;margin-top:10px">Entrar com Google</button>
+<pre id="out" style="white-space:pre-wrap;word-break:break-all;background:#eee;padding:12px"></pre>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import {getAuth, GoogleAuthProvider, signInWithPopup} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+document.getElementById("go").onclick = async () => {
+  const out = document.getElementById("out");
+  try {
+    const app = initializeApp({apiKey: document.getElementById("key").value.trim(),
+      authDomain: "falai-4d04c.firebaseapp.com", projectId: "falai-4d04c"});
+    const cred = await signInWithPopup(getAuth(app), new GoogleAuthProvider());
+    out.textContent = "Conta: " + cred.user.email + "\nUID: " + cred.user.uid +
+      "\n\nGuarde no cofre seguro como FALAI_REFRESH_TOKEN:\n" + cred.user.refreshToken;
+  } catch (e) { out.textContent = "Erro: " + e.code + " — " + e.message +
+    "\nSe for auth/unauthorized-domain ou chave recusada, é preciso registrar um app Web no Firebase (conta dona do projeto) e usar a chave dele."; }
+};
+</script></body>
