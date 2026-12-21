@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Falaí — login Robson</title>
+<body style="font-family:sans-serif;max-width:640px;margin:40px auto;padding:0 16px">
+<h2>Falaí: login uma vez (Robson)</h2>
+<button id="go" style="padding:10px 18px">Entrar com Google</button>
+<button id="dl" style="padding:10px 18px;display:none">Baixar token</button>
+<pre id="out" style="white-space:pre-wrap;background:#eee;padding:12px"></pre>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import {getAuth, GoogleAuthProvider, signInWithPopup} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+let token="";
+document.getElementById("go").onclick = async () => {
+  const out=document.getElementById("out");
+  try {
+    const app=initializeApp({apiKey:"AIzaSyBJKFNahkFJ4KJroxRvAgnxDcrQz2l3JI8",authDomain:"falai-4d04c.firebaseapp.com",projectId:"falai-4d04c"});
+    const cred=await signInWithPopup(getAuth(app),new GoogleAuthProvider());
+    token=cred.user.refreshToken;
+    out.textContent="Logado como "+cred.user.email;
+    document.getElementById("dl").style.display="inline-block";
+  } catch(e){ out.textContent="Erro: "+e.code+" — "+e.message; }
+};
+document.getElementById("dl").onclick=()=>{
+  const blob=new Blob(["FALAI_API_KEY=AIzaSyBJKFNahkFJ4KJroxRvAgnxDcrQz2l3JI8\nFALAI_REFRESH_TOKEN="+token+"\n"],{type:"text/plain"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="falai-token-robson.txt";a.click();
+};
+</script></body>
