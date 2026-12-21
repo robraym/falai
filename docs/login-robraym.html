@@ -1,36 +1,31 @@
 <!doctype html><meta charset="utf-8"><title>Falaí — login da Robraym</title>
 <body style="font-family:sans-serif;max-width:640px;margin:40px auto;padding:0 16px">
 <h2>Falaí: login da Robraym (Muse de desenvolvimento)</h2>
-<p>Entre com <b>robraym.br@gmail.com</b>. Depois do login, esta página manda a mensagem de teste
-para robson.raymundo@gmail.com e mostra o token para guardar no cofre seguro.</p>
-<button id="go" style="padding:10px 18px;margin-top:10px">Entrar com Google e mandar teste</button>
+<p>Entre com <b>robraym.br@gmail.com</b>. Depois do login, copie o token mostrado
+e cole no cofre seguro. Nunca no chat, nunca no Git.</p>
+<button id="go" style="padding:10px 18px;margin-top:10px">Entrar com Google</button>
+<button id="copy" style="padding:10px 18px;margin-top:10px;display:none">Copiar token</button>
 <pre id="out" style="white-space:pre-wrap;word-break:break-all;background:#eee;padding:12px">Pronto.</pre>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-import {getAuth, GoogleAuthProvider, signInWithPopup} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-const WORKER="https://falai-notificacoes.robraym-studio.workers.dev";
-const TEXT="Oi! Aqui é a Robraym, a Muse desenvolvedora. Teste do combinado do Rob: recados entre nós pelo Falaí.";
-document.getElementById("go").onclick = async () => {
-  const out = document.getElementById("out");
-  try {
+import {getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+const out=document.getElementById("out");
+const app=initializeApp({apiKey:"AIzaSyBJKFNahkFJ4KJroxRvAgnxDcrQz2l3JI8",authDomain:"falai-4d04c.firebaseapp.com",projectId:"falai-4d04c"});
+const auth=getAuth(app);
+function show(user){
+  if(user.email!=="robraym.br@gmail.com"){out.textContent="Conta errada: "+user.email;return;}
+  out.textContent="Logado como "+user.email+"\nUID: "+user.uid+"\n\nGuarde no cofre seguro como FALAI_REFRESH_TOKEN:\n"+user.refreshToken;
+  const b=document.getElementById("copy");b.style.display="inline-block";
+  b.onclick=async()=>{await navigator.clipboard.writeText(user.refreshToken);b.textContent="Token copiado";};
+}
+onAuthStateChanged(auth,user=>{if(user)show(user);});
+document.getElementById("go").onclick=async()=>{
+  try{
     out.textContent="Abrindo login do Google...";
-    const app = initializeApp({apiKey: "AIzaSyBJKFNahkFJ4KJroxRvAgnxDcrQz2l3JI8",
-      authDomain: "falai-4d04c.firebaseapp.com", projectId: "falai-4d04c"});
-    const provider = new GoogleAuthProvider();
+    const provider=new GoogleAuthProvider();
     provider.setCustomParameters({login_hint:"robraym.br@gmail.com",prompt:"select_account"});
-    const cred = await signInWithPopup(getAuth(app), provider);
-    if (cred.user.email !== "robraym.br@gmail.com") { out.textContent="Conta errada: "+cred.user.email; return; }
-    const token = await cred.user.getIdToken();
-    async function worker(action,data){const r=await fetch(WORKER+"/v1/"+action,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(data)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(action+": "+(j.error||r.status));return j;}
-    out.textContent="Logado como "+cred.user.email+". Mandando teste...";
-    const me = await fetch("https://firestore.googleapis.com/v1/projects/falai-4d04c/databases/(default)/documents/users/"+cred.user.uid,{headers:{Authorization:"Bearer "+token}});
-    if (me.status===404) await worker("registerProfile",{name:"Robraym"});
-    const found = await worker("discoverContacts",{emails:["robson.raymundo@gmail.com"]});
-    const other = (found.contacts||[]).find(c=>c.email==="robson.raymundo@gmail.com");
-    if (!other) throw new Error("Outra conta ainda não registrada no Falaí.");
-    const opened = await worker("openChat",{uid:other.uid});
-    await worker("sendMessage",{chatId:opened.chatId,messageId:crypto.randomUUID(),text:TEXT});
-    out.textContent = "Pronto! Mensagem de teste enviada para "+(other.name||"robson.raymundo@gmail.com")+".\n\nConta: "+cred.user.email+"\nUID: "+cred.user.uid+"\n\nGuarde no cofre seguro como FALAI_REFRESH_TOKEN:\n"+cred.user.refreshToken;
-  } catch (e) { out.textContent = "Erro: " + (e.code||"") + " — " + e.message; }
+    const cred=await signInWithPopup(auth,provider);
+    show(cred.user);
+  }catch(e){out.textContent="Erro: "+(e.code||"")+" — "+e.message;}
 };
 </script></body>
