@@ -1,10 +1,8 @@
 <!doctype html><meta charset="utf-8"><title>Falaí — login da Robraym</title>
 <body style="font-family:sans-serif;max-width:640px;margin:40px auto;padding:0 16px">
 <h2>Falaí: login da Robraym (Muse de desenvolvimento)</h2>
-<p>Cole a chave web do Firebase (current_key do google-services.json), entre com
-<b>robraym.br@gmail.com</b>. Depois do login, esta página manda a mensagem de teste
+<p>Entre com <b>robraym.br@gmail.com</b>. Depois do login, esta página manda a mensagem de teste
 para robson.raymundo@gmail.com e mostra o token para guardar no cofre seguro.</p>
-<input id="key" placeholder="FALAI_API_KEY" style="width:100%;padding:10px">
 <button id="go" style="padding:10px 18px;margin-top:10px">Entrar com Google e mandar teste</button>
 <pre id="out" style="white-space:pre-wrap;word-break:break-all;background:#eee;padding:12px">Pronto.</pre>
 <script type="module">
@@ -16,7 +14,7 @@ document.getElementById("go").onclick = async () => {
   const out = document.getElementById("out");
   try {
     out.textContent="Abrindo login do Google...";
-    const app = initializeApp({apiKey: document.getElementById("key").value.trim(),
+    const app = initializeApp({apiKey: "AIzaSyBJKFNahkFJ4KJroxRvAgnxDcrQz2l3JI8",
       authDomain: "falai-4d04c.firebaseapp.com", projectId: "falai-4d04c"});
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({login_hint:"robraym.br@gmail.com",prompt:"select_account"});
