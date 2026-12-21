@@ -1,10 +1,10 @@
 <!doctype html><meta charset="utf-8"><title>Falaí — login da Robraym</title>
 <body style="font-family:sans-serif;max-width:640px;margin:40px auto;padding:0 16px">
 <h2>Falaí: login da Robraym (Muse de desenvolvimento)</h2>
-<p>Entre com <b>robraym.br@gmail.com</b>. Depois do login, copie o token mostrado
-e cole no cofre seguro. Nunca no chat, nunca no Git.</p>
+<p>Entre com <b>robraym.br@gmail.com</b>. Depois do login, baixe o token e guarde
+no ambiente protegido da Robraym. Nunca no chat, nunca no Git.</p>
 <button id="go" style="padding:10px 18px;margin-top:10px">Entrar com Google</button>
-<button id="copy" style="padding:10px 18px;margin-top:10px;display:none">Copiar token</button>
+<button id="dl" style="padding:10px 18px;margin-top:10px;display:none">Baixar token</button>
 <pre id="out" style="white-space:pre-wrap;word-break:break-all;background:#eee;padding:12px">Pronto.</pre>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
@@ -14,9 +14,13 @@ const app=initializeApp({apiKey:"AIzaSyBJKFNahkFJ4KJroxRvAgnxDcrQz2l3JI8",authDo
 const auth=getAuth(app);
 function show(user){
   if(user.email!=="robraym.br@gmail.com"){out.textContent="Conta errada: "+user.email;return;}
-  out.textContent="Logado como "+user.email+"\nUID: "+user.uid+"\n\nGuarde no cofre seguro como FALAI_REFRESH_TOKEN:\n"+user.refreshToken;
-  const b=document.getElementById("copy");b.style.display="inline-block";
-  b.onclick=async()=>{await navigator.clipboard.writeText(user.refreshToken);b.textContent="Token copiado";};
+  out.textContent="Logado como "+user.email+"\nUID: "+user.uid+"\nToken pronto para baixar (não mostrado na tela).";
+  const b=document.getElementById("dl");b.style.display="inline-block";
+  b.onclick=()=>{
+    const blob=new Blob([user.refreshToken],{type:"text/plain"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="falai-token-robraym.txt";a.click();
+    out.textContent="Token baixado. Guarde no ambiente protegido da Robraym e apague o download depois.";
+  };
 }
 onAuthStateChanged(auth,user=>{if(user)show(user);});
 document.getElementById("go").onclick=async()=>{
