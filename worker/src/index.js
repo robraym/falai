@@ -12,6 +12,7 @@ import {getPessoaAiSettings, setPessoaAi, queuePessoaReply, processPessoaReply, 
 import {getPessoaAboutSettings, setPessoaAbout, syncPessoaAbout} from "./pessoa-about.js";
 import {processPessoaNudge, drainPessoaNudges} from "./pessoa-nudge.js";
 import {drainPessoaAttention} from "./pessoa-attention.js";
+import {getUsage, reportUsage} from "./usage.js";
 
 const VERSION = "falai-worker-1";
 let lastHealth;
@@ -62,6 +63,15 @@ export default {
         return response(result);
       }
       if (request.method === "GET" && url.pathname === "/health") return response(await health(env, db));
+      // Só percentuais/valores de consumo do dia (widget); nenhum dado de usuário.
+      if (request.method === "GET" && url.pathname === "/v1/usage") return response(await getUsage(env));
+      // Reporte de consumo de cliente/vigia autenticado (estimativa; teto por reporte).
+      if (request.method === "POST" && url.pathname === "/v1/usage/report") {
+        const auth = request.headers.get("Authorization") || "";
+        if (!auth.startsWith("Bearer ")) throw new ApiError(401, "unauthenticated");
+        await verifyUser(auth.slice(7), env.FIREBASE_PROJECT_ID);
+        return response(reportUsage(await readBody(request)));
+      }
       if (request.method !== "POST" || !url.pathname.startsWith("/v1/")) return response({error: "not-found"}, 404);
       const action = url.pathname.slice(4);
       const handlers = {registerProfile, discoverContacts, openChat, registerDevice, unregisterDevice, acknowledgeMessages, updateProfilePhoto, updateProfileAbout, sendNudge, getAppUpdate,

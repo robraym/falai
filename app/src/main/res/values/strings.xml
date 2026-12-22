@@ -440,4 +440,5 @@
         <item quantity="one">Mensagem apagada</item>
         <item quantity="other">%1$d mensagens apagadas</item>
     </plurals>
+    <string name="widget_consumo_descricao">Consumo estimado do dia do Falaí e quando renova</string>
 </resources>

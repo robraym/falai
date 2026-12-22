@@ -39,6 +39,10 @@
             </intent-filter>
         </activity>
         <receiver android:name=".NotificationReplyReceiver" android:exported="false" />
+        <receiver android:name=".ConsumoWidget" android:exported="true" android:label="Falaí consumo">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_consumo_info" />
+        </receiver>
         <service android:name=".FalaiMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>

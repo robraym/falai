@@ -1,5 +1,6 @@
 import {ApiError} from "./validation.js";
 import {googleAccessToken, httpFetch} from "./google.js";
+import {countOps} from "./usage.js";
 
 export function encode(value) {
   if (value === null) return {nullValue: null};
@@ -49,16 +50,19 @@ export class Firestore {
   }
   async get(path, transaction) {
     const docs = await this.request(":batchGet", {documents: [this.root + "/" + path], ...(transaction ? {transaction} : {})});
+    countOps("leituras", 1, this.env);
     return document(docs.find(item => item.found)?.found);
   }
   async getAll(paths, transaction) {
     if (!paths.length) return [];
     const docs = await this.request(":batchGet", {documents: paths.map(p => this.root + "/" + p), ...(transaction ? {transaction} : {})});
+    countOps("leituras", paths.length, this.env);
     const mapped = new Map(docs.filter(item => item.found).map(item => { const doc = document(item.found); return [doc.path, doc]; }));
     return paths.map(p => mapped.get(p) || null);
   }
   async list(collection, pageToken = "") {
     const data = await this.request(`/${collection}?pageSize=100${pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : ""}`, undefined, "GET");
+    countOps("leituras", Math.max(1, (data?.documents || []).length), this.env);
     return {documents: (data?.documents || []).map(document), nextPageToken: data?.nextPageToken || ""};
   }
   write(path, data, exists) {
@@ -66,7 +70,12 @@ export class Firestore {
       ...(exists === undefined ? {} : {currentDocument: {exists}})};
   }
   remove(path) { return {delete: this.root + "/" + path}; }
-  async commit(writes, transaction) { return this.request(":commit", {writes, ...(transaction ? {transaction} : {})}); }
+  async commit(writes, transaction) {
+    const result = await this.request(":commit", {writes, ...(transaction ? {transaction} : {})});
+    countOps("gravacoes", writes.filter(w => w.update).length, this.env);
+    countOps("exclusoes", writes.filter(w => w.delete).length, this.env);
+    return result;
+  }
   async transaction(action) {
     let retryTransaction;
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -94,6 +103,8 @@ export class Firestore {
       from: [{collectionId: collection}],
       ...(filters.length ? {where: {compositeFilter: {op: "AND", filters: filters.map(([field, op, value]) => ({fieldFilter: {field: {fieldPath: field}, op, value: encode(value)}}))}}} : {}),
       ...(orderBy ? {orderBy: [{field: {fieldPath: orderBy}, direction: "ASCENDING"}]} : {}), limit}});
-    return result.filter(item => item.document).map(item => document(item.document));
+    const documents = result.filter(item => item.document).map(item => document(item.document));
+    countOps("leituras", Math.max(1, documents.length), this.env);
+    return documents;
   }
 }

@@ -275,6 +275,9 @@ public final class MainActivity extends FalaiActivity {
             getPreferences(MODE_PRIVATE).edit().putBoolean("notification_prompted", true).apply();
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
+        getWindow().getDecorView().postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) ConsumoWidget.maybeRequestPin(this);
+        }, 1200);
     }
     private void dismissConversationsSplash() {
         if (conversationsSplash == null) return;
