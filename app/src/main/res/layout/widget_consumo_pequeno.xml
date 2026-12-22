@@ -14,7 +14,7 @@
     <TextView android:id="@+id/widget_renova" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginTop="4dp" android:background="@drawable/widget_renova_pilula"
         android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp"
-        android:text="renova em --" android:textColor="#B9F0C8" android:textSize="11sp" />
+        android:maxLines="1" android:text="renova em --" android:textColor="#B9F0C8" android:textSize="10sp" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="Leituras" android:textColor="#E8F5EA" android:textSize="12sp" />
@@ -34,5 +34,5 @@
         android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="3dp"
         android:max="100" android:progress="0" android:progressDrawable="@drawable/widget_barra_gravacoes" />
     <TextView android:id="@+id/widget_atualizado" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="8dp" android:text="consumo estimado" android:textColor="#8FB598" android:textSize="10sp" />
+        android:layout_marginTop="6dp" android:maxLines="1" android:ellipsize="end" android:text="consumo estimado" android:textColor="#8FB598" android:textSize="10sp" />
 </LinearLayout>
