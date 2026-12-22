@@ -9,7 +9,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.util.SizeF;
 import android.widget.RemoteViews;
+import java.util.HashMap;
+import java.util.Map;
 import androidx.appcompat.app.AlertDialog;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -70,7 +73,20 @@ public final class ConsumoWidget extends AppWidgetProvider {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         int leituras = prefs.getInt("leituras", -1), gravacoes = prefs.getInt("gravacoes", -1);
         long atualizado = prefs.getLong("atualizado", 0);
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_consumo);
+        RemoteViews views;
+        if (Build.VERSION.SDK_INT >= 31) {
+            Map<SizeF, RemoteViews> tamanhos = new HashMap<>();
+            tamanhos.put(new SizeF(110f, 110f), preencher(context, R.layout.widget_consumo_pequeno, leituras, gravacoes, atualizado));
+            tamanhos.put(new SizeF(250f, 110f), preencher(context, R.layout.widget_consumo, leituras, gravacoes, atualizado));
+            views = new RemoteViews(tamanhos);
+        } else {
+            views = preencher(context, R.layout.widget_consumo, leituras, gravacoes, atualizado);
+        }
+        manager.updateAppWidget(id, views);
+    }
+
+    private static RemoteViews preencher(Context context, int layout, int leituras, int gravacoes, long atualizado) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), layout);
         views.setTextViewText(R.id.widget_renova, renovaTexto());
         views.setTextViewText(R.id.widget_leituras_valor, leituras < 0 ? "--" : "~" + leituras + "%");
         views.setTextViewText(R.id.widget_gravacoes_valor, gravacoes < 0 ? "--" : "~" + gravacoes + "%");
@@ -80,7 +96,7 @@ public final class ConsumoWidget extends AppWidgetProvider {
         Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         views.setOnClickPendingIntent(R.id.widget_root,
             PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        manager.updateAppWidget(id, views);
+        return views;
     }
 
     private static String atualizadoTexto(long quando) {
