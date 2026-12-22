@@ -251,13 +251,7 @@ public final class MainActivity extends FalaiActivity {
     }
     private void openHomeWithProfile(DocumentSnapshot profile) {
         profileName = profile.getString("name"); email = profile.getString("email"); profileLoaded = true; listenDefaultTimer();
-        Backend.registerDevice().addOnFailureListener(this, error -> {
-            DeviceRegistrationWorker.schedule();
-            if (error instanceof Backend.ApiException
-                    && !"unavailable".equals(((Backend.ApiException) error).code)) {
-                toast(getString(R.string.notifications_registration_error));
-            }
-        });
+        Backend.registerDevice().addOnFailureListener(this, error -> DeviceRegistrationWorker.schedule());
         View splash = findViewById(R.id.startup_splash);
         showHome(tab);
         if (splash != null && tab == 0 && !selectingContact && cachedChats.isEmpty() && !getIntent().hasExtra("chatId")) {
