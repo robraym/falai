@@ -92,7 +92,12 @@ public final class ConsumoWidget extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_gravacoes_valor, gravacoes < 0 ? "--" : "~" + gravacoes + "%");
         views.setProgressBar(R.id.widget_leituras_barra, 100, Math.max(0, Math.min(100, leituras)), false);
         views.setProgressBar(R.id.widget_gravacoes_barra, 100, Math.max(0, Math.min(100, gravacoes)), false);
-        views.setTextViewText(R.id.widget_atualizado, atualizado == 0 ? "consumo estimado do dia" : "consumo estimado do dia  ·  " + atualizadoTexto(atualizado));
+        String rodape;
+        if (leituras >= 100 || gravacoes >= 100) rodape = "⚠ cota do dia acabou · " + renovaTexto();
+        else if (leituras >= 80 || gravacoes >= 80) rodape = "⚠ consumo alto hoje · " + renovaTexto();
+        else rodape = atualizado == 0 ? "consumo estimado do dia" : "consumo estimado do dia  ·  " + atualizadoTexto(atualizado);
+        views.setTextViewText(R.id.widget_atualizado, rodape);
+        views.setTextColor(R.id.widget_atualizado, (leituras >= 80 || gravacoes >= 80) ? 0xFFFFC46B : 0xFF8FB598);
         Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         views.setOnClickPendingIntent(R.id.widget_root,
             PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
