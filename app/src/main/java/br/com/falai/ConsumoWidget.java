@@ -97,7 +97,7 @@ public final class ConsumoWidget extends AppWidgetProvider {
         else if (leituras >= 80 || gravacoes >= 80) rodape = "⚠ consumo alto hoje · " + renovaTexto();
         else rodape = atualizado == 0 ? "consumo estimado do dia" : "consumo estimado do dia  ·  " + atualizadoTexto(atualizado);
         views.setTextViewText(R.id.widget_atualizado, rodape);
-        views.setTextColor(R.id.widget_atualizado, (leituras >= 80 || gravacoes >= 80) ? 0xFFFFC46B : 0xFF8FB598);
+        views.setTextColor(R.id.widget_atualizado, (leituras >= 80 || gravacoes >= 80) ? 0xFFFFC46B : 0xFF8C8C91);
         Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         views.setOnClickPendingIntent(R.id.widget_root,
             PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
