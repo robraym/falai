@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_consumo_bg"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="12dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
         <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@mipmap/ic_launcher" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
@@ -13,7 +13,7 @@
         <TextView android:id="@+id/widget_renova" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:gravity="end" android:text="renova em --" android:textColor="#B9D8C0" android:textSize="13sp" />
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="Leituras" android:textColor="#E8F5EA" android:textSize="14sp" />
         <TextView android:id="@+id/widget_leituras_valor" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -22,7 +22,7 @@
     <ProgressBar android:id="@+id/widget_leituras_barra" style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="4dp"
         android:max="100" android:progress="0" android:progressDrawable="@drawable/widget_barra_leituras" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="Gravações" android:textColor="#E8F5EA" android:textSize="14sp" />
         <TextView android:id="@+id/widget_gravacoes_valor" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -32,5 +32,5 @@
         android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="4dp"
         android:max="100" android:progress="0" android:progressDrawable="@drawable/widget_barra_gravacoes" />
     <TextView android:id="@+id/widget_atualizado" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginTop="10dp" android:text="consumo estimado do dia" android:textColor="#8FB598" android:textSize="12sp" />
+        android:layout_marginTop="6dp" android:text="consumo estimado do dia" android:textColor="#8FB598" android:textSize="12sp" />
 </LinearLayout>
