@@ -503,8 +503,7 @@ public final class ChatActivity extends FalaiActivity {
                     || (doc.get("hiddenFor") instanceof List && ((List<?>) doc.get("hiddenFor")).contains(Backend.uid())))) {
                 ChatMedia.delete(this, doc.getString("mediaId"));
             }
-            if ("image".equals(doc.getString("kind")) && visible(doc)
-                    && (!Backend.uid().equals(doc.getString("senderId")) || selfChat)) {
+            if ("image".equals(doc.getString("kind")) && visible(doc)) {
                 downloadPhoto(doc, false);
             }
             if (visible(doc)) loaded.put(doc.getId(), doc); else loaded.remove(doc.getId());
@@ -1193,7 +1192,6 @@ public final class ChatActivity extends FalaiActivity {
         if (local != null && local.isFile()) {
             PhotoViewerActivity.open(this, id); return;
         }
-        if (Backend.uid().equals(doc.getString("senderId")) && !selfChat) { toast(R.string.photo_expired); return; }
         downloadPhoto(doc, true);
     }
     private void downloadPhoto(DocumentSnapshot doc, boolean showFeedback) {
@@ -1202,7 +1200,6 @@ public final class ChatActivity extends FalaiActivity {
         if (showFeedback) toast(R.string.photo_downloading);
         String owner = Backend.uid();
         Backend.downloadChatMedia(chatId, id).onSuccessTask(bytes -> com.google.android.gms.tasks.Tasks.call(ContactsRepository.IO, () -> { ChatMedia.save(getApplicationContext(), id, bytes); return null; }))
-                .onSuccessTask(ignored -> selfChat ? com.google.android.gms.tasks.Tasks.forResult(null) : Backend.call("deleteChatMedia", Backend.data("chatId", chatId, "messageId", id)))
                 .addOnCompleteListener(this, task -> {
                     downloadingPhotos.remove(id);
                     if (!owner.equals(Backend.uid()) || isFinishing() || isDestroyed()) return;

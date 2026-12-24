@@ -214,7 +214,7 @@ export async function downloadChatMedia(db, user, data) {
   const [chat, media, message] = await db.getAll([`chats/${data.chatId}`, `chatMedia/${data.chatId}_${data.messageId}`, `chats/${data.chatId}/messages/${data.messageId}`]);
   if (!chat || !chat.data.members.includes(user.uid)) throw new ApiError(403, "permission-denied");
   if (!media || media.data.chatId !== data.chatId || media.data.messageId !== data.messageId
-      || (media.data.recipientId !== user.uid && !(media.data.kind === "audio" && media.data.senderId === user.uid))
+      || (media.data.recipientId !== user.uid && media.data.senderId !== user.uid)
       || media.data.expiresAt <= new Date()) throw new ApiError(404, "not-found");
   if (!message || message.data.deletedForAll || message.data.expired || message.data.hiddenFor?.includes(user.uid)
       || (message.data.expiresAt && message.data.expiresAt <= new Date())
@@ -231,9 +231,9 @@ export async function deleteChatMedia(db, user, data) {
     const [chat, media] = await tx.getAll([`chats/${data.chatId}`, path]);
     if (!chat || !chat.data.members.includes(user.uid)) throw new ApiError(403, "permission-denied");
     if (media && media.data.recipientId !== user.uid) throw new ApiError(403, "permission-denied");
-    // Older clients delete media after downloading it. Keep audio until its existing expiry
+    // Older clients delete media after downloading it. Keep media until its existing expiry
     // so the sender and recipient can download it on their other devices too.
-    if (media?.data.kind === "audio") return;
+    if (media) return;
     tx.delete(path); tx.delete(expiry);
   });
   return {ok: true};

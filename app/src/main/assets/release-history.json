@@ -8,7 +8,8 @@
           "title": "Novidades",
           "items": [
             "Widget de consumo na tela inicial, mostrando leituras, gravações e quando renova.",
-            "Na primeira abertura, o Falaí pede para adicionar o widget."
+            "Na primeira abertura, o Falaí pede para adicionar o widget.",
+            "Foto enviada aparece também para quem enviou, mesmo sem arquivo local no aparelho."
           ]
         }
       ],

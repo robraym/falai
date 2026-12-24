@@ -28,10 +28,13 @@ test("audio stays available to sender and recipient after an older client delete
   await assert.rejects(downloadChatMedia(f.db, {uid: "sender"}, f.input), {code: "not-found"});
 });
 
-test("photo access and deletion remain unchanged", async () => {
+test("photo stays available to sender and recipient until expiry, like audio", async () => {
   const f = fixture("image");
-  await assert.rejects(downloadChatMedia(f.db, {uid: "sender"}, f.input), {code: "not-found"});
   await deleteChatMedia(f.db, {uid: "recipient"}, f.input);
-  assert.equal(f.records.has(f.mediaPath), false);
-  assert.equal(f.records.has(f.expiryPath), false);
+  assert.ok(f.records.has(f.mediaPath));
+  assert.ok(f.records.has(f.expiryPath));
+  for (const uid of ["sender", "recipient"]) assert.equal(Buffer.from(await downloadChatMedia(f.db, {uid}, f.input)).toString(), "audio");
+  await assert.rejects(downloadChatMedia(f.db, {uid: "stranger"}, f.input), {code: "permission-denied"});
+  f.records.get(f.mediaPath).expiresAt = new Date(0);
+  await assert.rejects(downloadChatMedia(f.db, {uid: "sender"}, f.input), {code: "not-found"});
 });
