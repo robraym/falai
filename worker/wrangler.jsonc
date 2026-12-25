@@ -10,5 +10,10 @@
   "ai": {"binding": "AI"},
   "vars": {"FIREBASE_PROJECT_ID": "falai-4d04c"},
   "triggers": {"crons": ["* * * * *"]},
-  "observability": {"enabled": false}
+  "observability": {"enabled": false},
+  "d1_databases": [{"binding": "DB", "database_name": "falai", "database_id": "4a0f5803-4c5d-4b61-b7ec-03d8bcc9cdd7"}],
+  "kv_namespaces": [
+    {"binding": "CACHE", "id": "f30dfb83d5764c66a6ed74e06522b4fb"},
+    {"binding": "MEDIA", "id": "0f95b8067b724e1697282af94f108636"}
+  ]
 }

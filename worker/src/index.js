@@ -13,6 +13,7 @@ import {getPessoaAboutSettings, setPessoaAbout, syncPessoaAbout} from "./pessoa-
 import {processPessoaNudge, drainPessoaNudges} from "./pessoa-nudge.js";
 import {drainPessoaAttention} from "./pessoa-attention.js";
 import {getUsage, reportUsage} from "./usage.js";
+import {mirrorMessage, setPresence, getPresence, setTyping, getTyping, countCloudOp} from "./cloud.js";
 
 const VERSION = "falai-worker-1";
 let lastHealth;
@@ -75,7 +76,12 @@ export default {
       if (request.method !== "POST" || !url.pathname.startsWith("/v1/")) return response({error: "not-found"}, 404);
       const action = url.pathname.slice(4);
       const handlers = {registerProfile, discoverContacts, openChat, registerDevice, unregisterDevice, acknowledgeMessages, updateProfilePhoto, updateProfileAbout, sendNudge, getAppUpdate,
-        deleteChatMedia, getPessoaSettings: async (db, user) => ({...await getPessoaSettings(db, user), ...await getPessoaAiSettings(db, user), ...await getPessoaAboutSettings(db)}),
+        deleteChatMedia,
+        setPresence: (db, user, data) => setPresence(env, user.uid, String(data.deviceId || "app"), data.active),
+        getPresence: (db, user, data) => getPresence(env, String(data.uid || "")),
+        setTyping: (db, user, data) => setTyping(env, String(data.chatId || ""), user.uid, data.active),
+        getTyping: (db, user, data) => getTyping(env, String(data.chatId || ""), String(data.uid || "")),
+        getPessoaSettings: async (db, user) => ({...await getPessoaSettings(db, user), ...await getPessoaAiSettings(db, user), ...await getPessoaAboutSettings(db)}),
         getPessoaAiUsage: async (db, user) => { await pessoaAccount(db, user); return getPessoaAiSettings(db, user); },
         getPessoaRecipients, setPessoaPhoto, savePessoaSchedule, deletePessoaSchedule, setPessoaAi, setPessoaAbout,
         editMessage: (db, user, data) => changeMessage(db, user, data, true), deleteMessage: changeMessage,
@@ -87,16 +93,18 @@ export default {
       if (action === "uploadChatMedia") {
         const mime = request.headers.get("Content-Type");
         if (!["image/jpeg", "audio/aac"].includes(mime)) throw new ApiError(400, "invalid-argument");
-        return response(await uploadChatMedia(db, user, request.headers.get("X-Chat-Id"), request.headers.get("X-Message-Id"), await readMedia(request), mime));
+        return response(await uploadChatMedia(db, user, request.headers.get("X-Chat-Id"), request.headers.get("X-Message-Id"), await readMedia(request), mime, env));
       }
       if (action === "downloadChatMedia") {
-        const bytes = await downloadChatMedia(db, user, await readBody(request));
+        const bytes = await downloadChatMedia(db, user, await readBody(request), env);
         return new Response(bytes, {headers: {"Content-Type": "application/octet-stream", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}});
       }
       const data = await readBody(request);
       if (action === "sendMessage") {
         await quota(db, user.uid, "messages", 1, 600);
         const result = await persistMessage(db, user.uid, data);
+        context.waitUntil(mirrorMessage(env, {chatId: data.chatId, messageId: data.messageId, senderId: user.uid, kind: data.kind, text: data.text}).catch(() => {}));
+        context.waitUntil(countCloudOp(env, "workerRequests").catch(() => {}));
         // Retry can also nudge an existing pending job; no message or outbox is recreated.
         const pessoaChat = data.chatId === await chatId(user.uid, PESSOA_UID);
         if (!pessoaChat) context.waitUntil(dispatchJob(db, env, "notificationOutbox/" + result.jobId).catch(() => console.warn("push_pending")));

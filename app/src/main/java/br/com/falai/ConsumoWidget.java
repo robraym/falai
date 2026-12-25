@@ -53,6 +53,9 @@ public final class ConsumoWidget extends AppWidgetProvider {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putInt("leituras", json.getJSONObject("leituras").optInt("percentual", -1))
                 .putInt("gravacoes", json.getJSONObject("gravacoes").optInt("percentual", -1))
+                .putInt("cloudflare", json.optJSONObject("cloudflare") == null ? -1 :
+                    json.getJSONObject("cloudflare").optJSONObject("workerRequests") == null ? -1 :
+                    json.getJSONObject("cloudflare").getJSONObject("workerRequests").optInt("percentual", -1))
                 .putLong("atualizado", System.currentTimeMillis()).apply();
         } catch (Exception ignored) {
             // Sem dados ainda: o widget mostra "--" e o renova calculado localmente.
@@ -95,7 +98,7 @@ public final class ConsumoWidget extends AppWidgetProvider {
         String rodape;
         if (leituras >= 100 || gravacoes >= 100) rodape = "⚠ cota do dia acabou · " + renovaTexto();
         else if (leituras >= 80 || gravacoes >= 80) rodape = "⚠ consumo alto hoje · " + renovaTexto();
-        else rodape = atualizado == 0 ? "consumo estimado do dia" : "consumo estimado do dia  ·  " + atualizadoTexto(atualizado);
+        else rodape = atualizado == 0 ? "Cloudflare real - Firestore estimado" : "Cloudflare real - Firestore estimado - " + atualizadoTexto(atualizado);
         views.setTextViewText(R.id.widget_atualizado, rodape);
         views.setTextColor(R.id.widget_atualizado, (leituras >= 80 || gravacoes >= 80) ? 0xFFFFC46B : 0xFF8C8C91);
         Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -120,7 +123,7 @@ public final class ConsumoWidget extends AppWidgetProvider {
         prefs.edit().putBoolean("widget_consumo_prompted", true).apply();
         new AlertDialog.Builder(activity)
             .setTitle("Widget de consumo")
-            .setMessage("Quer colocar o widget do Falaí na tela inicial? Ele mostra o consumo estimado do dia e quando renova, igual ao Uso Muse.")
+            .setMessage("Quer colocar o widget do Falaí na tela inicial? Ele mostra o consumo do dia (Cloudflare contado de verdade) e quando renova, igual ao Uso Muse.")
             .setPositiveButton("Adicionar", (dialog, which) -> requestPin(activity, manager))
             .setNegativeButton("Agora não", null)
             .show();

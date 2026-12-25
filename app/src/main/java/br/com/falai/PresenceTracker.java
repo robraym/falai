@@ -7,14 +7,11 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
-import com.google.firebase.firestore.DocumentReference;
-import com.google.firebase.firestore.FieldValue;
 
 /** Foreground app presence, with independent sessions for multiple installations. */
 final class PresenceTracker implements Application.ActivityLifecycleCallbacks {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int resumed;
-    private DocumentReference session;
     private boolean published;
     private final Runnable heartbeat = new Runnable() {
         @Override public void run() { publish(); if (resumed > 0) handler.postDelayed(this, 30000); }
@@ -28,24 +25,21 @@ final class PresenceTracker implements Application.ActivityLifecycleCallbacks {
     }
     private void start() {
         handler.removeCallbacks(heartbeat);
-        if (!Backend.uid().isEmpty()) {
-            session = Backend.db().collection("presence").document(Backend.uid()).collection("sessions").document(Backend.deviceId());
-            heartbeat.run();
-        }
+        if (!Backend.uid().isEmpty()) heartbeat.run();
     }
     private void publish() {
         Application app = FalaiApplication.instance;
         PowerManager power = (PowerManager) app.getSystemService(Application.POWER_SERVICE);
         KeyguardManager lock = (KeyguardManager) app.getSystemService(Application.KEYGUARD_SERVICE);
         boolean active = resumed > 0 && power.isInteractive() && !lock.isKeyguardLocked();
-        if (session == null) return;
-        if (active || published) session.set(Backend.data("active", active, "updatedAt", FieldValue.serverTimestamp()));
+        // Presença no KV via Worker (sem gravação no Firestore a cada 30s).
+        if (active || published) Backend.call("setPresence", Backend.data("deviceId", Backend.deviceId(), "active", active));
         published = active;
     }
     private void stop() {
         handler.removeCallbacks(heartbeat);
-        if (session != null && published) session.set(Backend.data("active", false, "updatedAt", FieldValue.serverTimestamp()));
-        session = null; published = false;
+        if (published) Backend.call("setPresence", Backend.data("deviceId", Backend.deviceId(), "active", false));
+        published = false;
     }
     private final Runnable background = () -> { if (resumed == 0) stop(); };
     @Override public void onActivityResumed(Activity activity) { resumed++; handler.removeCallbacks(background); start(); }

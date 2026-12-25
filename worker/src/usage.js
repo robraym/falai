@@ -1,4 +1,5 @@
 import {googleAccessToken, httpFetch} from "./google.js";
+import {cloudUsage} from "./cloud.js";
 
 // Consumo ESTIMADO do dia do Firestore (plano Spark) para o widget do Falaí.
 // A medição oficial do Google Cloud Monitoring exige faturamento ativado no
@@ -96,6 +97,8 @@ export async function getUsage(env) {
   const resultado = {estimado: true,
     renovaEm: new Date(inicio.getTime() + 86400000).toISOString(),
     atualizadoEm: new Date().toISOString()};
+  resultado.cloudflare = await cloudUsage(env).catch(() => ({})); // real, contado no D1
+  resultado.cloudflareReal = true;
   for (const [nome, limite] of Object.entries(LIMITES)) {
     const usado = e.contadores[nome];
     resultado[nome] = {usado, limite, percentual: Math.min(100, Math.round(usado / limite * 100))};

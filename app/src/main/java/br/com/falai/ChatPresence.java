@@ -7,10 +7,6 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.LruCache;
 import android.widget.TextView;
-import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.FieldValue;
-import com.google.firebase.firestore.ListenerRegistration;
-import com.google.firebase.firestore.MetadataChanges;
 
 /** Typing is ephemeral, never part of message history or notification payloads. */
 final class ChatPresence {
@@ -30,11 +26,11 @@ final class ChatPresence {
     private final TextView label;
     private final boolean showTyping;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private ListenerRegistration typingListener, presenceListener;
+    private boolean polling;
     private String otherUid = "";
     private boolean resumed, typing;
     private long lastSent;
-    private DocumentSnapshot remoteTyping;
+    private boolean remoteTyping;
     private PresenceSnapshot presence = UNKNOWN;
     private final Runnable stop = this::stopTyping;
     private final Runnable refresh = new Runnable() {
@@ -45,43 +41,36 @@ final class ChatPresence {
         this.context = context; this.chatId = chatId; this.label = label; this.showTyping = showTyping;
     }
     void listen(String uid) {
-        if (uid.equals(otherUid) && presenceListener != null) return;
-        clearListeners(); otherUid = uid; remoteTyping = null;
+        if (uid.equals(otherUid) && polling) return;
+        otherUid = uid; remoteTyping = false;
         String owner = Backend.uid();
-        String key = owner + ":" + uid;
-        PresenceSnapshot cached = uid.isEmpty() || owner.isEmpty() ? null : CACHE.get(key);
+        PresenceSnapshot cached = uid.isEmpty() || owner.isEmpty() ? null : CACHE.get(owner + ":" + uid);
         presence = cached == null ? UNKNOWN : cached;
         render();
-        if (!resumed || uid.isEmpty() || owner.isEmpty()) return;
-        if (showTyping) typingListener = Backend.db().collection("chats").document(chatId).collection("typing").document(uid).addSnapshotListener(MetadataChanges.INCLUDE, (doc, error) -> {
-            remoteTyping = error == null ? doc : null; render();
-        });
-        presenceListener = Backend.db().collection("presence").document(uid).collection("sessions").orderBy("updatedAt", com.google.firebase.firestore.Query.Direction.DESCENDING).limit(20).addSnapshotListener(MetadataChanges.INCLUDE, (docs, error) -> {
-            if (error != null || docs == null || !owner.equals(Backend.uid())) return;
-            boolean fromCache = docs.getMetadata().isFromCache();
-            if (fromCache && presence != UNKNOWN) return;
-            long lastSeen = 0, lastActive = 0, now = System.currentTimeMillis();
-            for (DocumentSnapshot session : docs) {
-                com.google.firebase.Timestamp timestamp = session.getTimestamp("updatedAt");
-                if (timestamp == null || session.getMetadata().hasPendingWrites()) continue;
-                long time = timestamp.toDate().getTime();
-                lastSeen = Math.max(lastSeen, time);
-                if (time <= now + 5000 && Boolean.TRUE.equals(session.getBoolean("active"))) {
-                    lastActive = Math.max(lastActive, time);
-                }
+        if (resumed && !uid.isEmpty() && !owner.isEmpty()) startPolling();
+    }
+    private void startPolling() {
+        if (polling) return; polling = true;
+        handler.post(new Runnable() {
+            @Override public void run() {
+                if (!resumed || otherUid.isEmpty()) { polling = false; return; }
+                String uid = otherUid, owner = Backend.uid();
+                Backend.call("getPresence", Backend.data("uid", uid)).addOnSuccessListener(result -> {
+                    if (!uid.equals(otherUid)) return;
+                    long lastSeen = result.get("lastSeen") instanceof Number ? ((Number) result.get("lastSeen")).longValue() : 0;
+                    long lastActive = result.get("lastActive") instanceof Number ? ((Number) result.get("lastActive")).longValue() : 0;
+                    presence = new PresenceSnapshot(lastSeen, lastActive);
+                    CACHE.put(owner + ":" + uid, presence); render();
+                });
+                if (showTyping) Backend.call("getTyping", Backend.data("chatId", chatId, "uid", uid))
+                    .addOnSuccessListener(result -> { if (uid.equals(otherUid)) { remoteTyping = Boolean.TRUE.equals(result.get("typing")); render(); } });
+                handler.postDelayed(this, 5000);
             }
-            if (fromCache && lastSeen == 0) return;
-            presence = new PresenceSnapshot(lastSeen, lastActive);
-            CACHE.put(key, presence);
-            render();
         });
     }
     void resume() { resumed = true; listen(otherUid); handler.removeCallbacks(refresh); refresh.run(); }
     void pause() { resumed = false; stopTyping(); clearListeners(); handler.removeCallbacks(refresh); }
-    private void clearListeners() {
-        if (typingListener != null) typingListener.remove(); if (presenceListener != null) presenceListener.remove();
-        typingListener = null; presenceListener = null;
-    }
+    private void clearListeners() { polling = false; }
     void changed(boolean hasText) {
         handler.removeCallbacks(stop);
         if (!resumed || !hasText) { stopTyping(); return; }
@@ -94,17 +83,13 @@ final class ChatPresence {
     void stopTyping() { handler.removeCallbacks(stop); if (typing) { typing = false; writeTyping(false); } }
     private void writeTyping(boolean active) {
         if (Backend.uid().isEmpty()) return;
-        Backend.db().collection("chats").document(chatId).collection("typing").document(Backend.uid())
-            .set(Backend.data("active", active, "updatedAt", FieldValue.serverTimestamp()));
+        Backend.call("setTyping", Backend.data("chatId", chatId, "active", active));
     }
     private void render() {
         long now = System.currentTimeMillis(), last = presence.lastSeen;
         boolean online = presence.lastActive > 0 && now - presence.lastActive < 70000
                 && presence.lastActive <= now + 5000;
-        if (remoteTyping != null && !remoteTyping.getMetadata().isFromCache() && Boolean.TRUE.equals(remoteTyping.getBoolean("active"))) {
-            com.google.firebase.Timestamp time = remoteTyping.getTimestamp("updatedAt");
-            if (time != null && now - time.toDate().getTime() < 8000 && time.toDate().getTime() <= now + 5000) { setLabel(R.string.typing); return; }
-        }
+        if (remoteTyping) { setLabel(R.string.typing); return; }
         if (!showTyping) {
             int color = online ? Appearance.primary(context) : context.getColor(R.color.text_secondary);
             if (label.getCurrentTextColor() != color) {

@@ -4,6 +4,7 @@ import {addUnread, consumeUnread, pruneUnread} from "./unread.js";
 import {expiration, applyLatestAccountTimer} from "./timers.js";
 import {pessoaNudgeReaction, queuePessoaNudge} from "./pessoa-nudge.js";
 import {updatePessoaAttention} from "./pessoa-attention.js";
+import {putMedia, getMedia} from "./cloud.js";
 
 export async function updateProfileAbout(db, user, data) {
   requireValue(typeof data.text === "string");
@@ -145,7 +146,7 @@ export async function persistMessage(db, uid, data, beforeCreate) {
   return {messageId: data.messageId, jobId, created};
 }
 
-export async function uploadChatMedia(db, user, chatId, messageId, bytes, mime = "image/jpeg") {
+export async function uploadChatMedia(db, user, chatId, messageId, bytes, mime = "image/jpeg", env) {
   requireValue(validChat(chatId) && validMessageId(messageId) && bytes instanceof Uint8Array
     && bytes.length >= 4 && bytes.length <= 512 * 1024);
   const audio = mime === "audio/aac";
@@ -165,6 +166,8 @@ export async function uploadChatMedia(db, user, chatId, messageId, bytes, mime =
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
   const photo = btoa(binary);
+  // Mídia no KV (R2 não ativado); Firestore segue como reserva na transição.
+  await putMedia(env, `${chatId}_${messageId}`, bytes, {senderId: user.uid, kind: audio ? "audio" : "image"}).catch(() => false);
   await db.commit([db.write(path, {chatId, messageId, senderId: user.uid, recipientId, data: photo,
     bytes: bytes.length, kind: audio ? "audio" : "image", ...(audio ? {durationMs} : {}), createdAt: now, expiresAt: new Date(now.getTime() + 86400000)}, false),
     db.write(`chatMediaExpiry/${chatId}_${messageId}`, {chatId, messageId, expiresAt: new Date(now.getTime() + 86400000)}, false)]);
@@ -209,7 +212,7 @@ function validBoundedJpeg(bytes) {
   }
   return false;
 }
-export async function downloadChatMedia(db, user, data) {
+export async function downloadChatMedia(db, user, data, env) {
   requireValue(validChat(data.chatId) && validMessageId(data.messageId));
   const [chat, media, message] = await db.getAll([`chats/${data.chatId}`, `chatMedia/${data.chatId}_${data.messageId}`, `chats/${data.chatId}/messages/${data.messageId}`]);
   if (!chat || !chat.data.members.includes(user.uid)) throw new ApiError(403, "permission-denied");
@@ -220,6 +223,8 @@ export async function downloadChatMedia(db, user, data) {
       || (message.data.expiresAt && message.data.expiresAt <= new Date())
       || (chat.data.clearedBefore?.[user.uid] && message.data.createdAt <= chat.data.clearedBefore[user.uid])) throw new ApiError(404, "not-found");
   await quota(db, user.uid, "mediaDownloads", 1, 100);
+  const kv = await getMedia(env, `${data.chatId}_${data.messageId}`).catch(() => null);
+  if (kv) return kv;
   const binary = atob(media.data.data), bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
   return bytes;
