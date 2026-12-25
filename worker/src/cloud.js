@@ -45,33 +45,62 @@ export async function getMedia(env, key) {
   return v ? new Uint8Array(v) : null;
 }
 // Presença/digitando no KV cache: online = heartbeat <70s (mesma regra atual).
-export async function setPresence(env, uid, deviceId, active) {
-  if (!env?.CACHE) return {ok: false};
-  await env.CACHE.put(`presence:${uid}:${deviceId}`, JSON.stringify({active: !!active, at: Date.now()}), {expirationTtl: 604800});
-  await countCloudOp(env, "kvWrites");
+// Espelho/leitura também no Firestore (igual à 2.9): quem está na 2.9 só grava
+// lá e só lê de lá; sem juntar os dois, o selinho offline/visto sumia entre versões.
+const safeId = v => typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+const safeChat = v => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+const timeMs = v => v instanceof Date ? v.getTime() : (typeof v === "number" ? v : 0);
+export async function setPresence(env, uid, deviceId, active, db) {
+  const at = Date.now();
+  if (env?.CACHE) {
+    await env.CACHE.put(`presence:${uid}:${deviceId}`, JSON.stringify({active: !!active, at}), {expirationTtl: 604800});
+    await countCloudOp(env, "kvWrites");
+  }
+  if (db && safeId(uid) && safeId(deviceId)) {
+    await db.commit([db.write(`presence/${uid}/sessions/${deviceId}`, {active: !!active, updatedAt: new Date(at)})]).catch(() => {});
+  }
   return {ok: true};
 }
-export async function getPresence(env, uid) {
-  if (!env?.CACHE) return {online: false, lastSeen: 0};
-  const list = await env.CACHE.list({prefix: `presence:${uid}:`});
+export async function getPresence(env, uid, db) {
   let lastSeen = 0, lastActive = 0;
-  for (const k of list.keys) {
-    const v = await env.CACHE.get(k.name, "json").catch(() => null);
-    if (!v) continue;
-    lastSeen = Math.max(lastSeen, v.at || 0);
-    if (v.active) lastActive = Math.max(lastActive, v.at || 0);
+  if (env?.CACHE) {
+    const list = await env.CACHE.list({prefix: `presence:${uid}:`});
+    for (const k of list.keys) {
+      const v = await env.CACHE.get(k.name, "json").catch(() => null);
+      if (!v) continue;
+      lastSeen = Math.max(lastSeen, v.at || 0);
+      if (v.active) lastActive = Math.max(lastActive, v.at || 0);
+    }
+    await countCloudOp(env, "kvReads", list.keys.length);
   }
-  await countCloudOp(env, "kvReads", list.keys.length);
+  if (db && safeId(uid)) {
+    const docs = await db.list(`presence/${uid}/sessions`).then(r => r.documents).catch(() => []);
+    for (const doc of docs) {
+      const at = timeMs(doc.data?.updatedAt);
+      if (!at) continue;
+      lastSeen = Math.max(lastSeen, at);
+      if (doc.data.active && at <= Date.now() + 5000) lastActive = Math.max(lastActive, at);
+    }
+  }
   return {online: lastActive > 0 && Date.now() - lastActive < 70000, lastSeen, lastActive};
 }
-export async function setTyping(env, chatId, uid, active) {
-  if (!env?.CACHE) return {ok: false};
-  await env.CACHE.put(`typing:${chatId}:${uid}`, JSON.stringify({active: !!active, at: Date.now()}), {expirationTtl: 60});
+export async function setTyping(env, chatId, uid, active, db) {
+  const at = Date.now();
+  if (env?.CACHE) await env.CACHE.put(`typing:${chatId}:${uid}`, JSON.stringify({active: !!active, at}), {expirationTtl: 60});
+  if (db && safeChat(chatId) && safeId(uid)) {
+    await db.commit([db.write(`chats/${chatId}/typing/${uid}`, {active: !!active, updatedAt: new Date(at)})]).catch(() => {});
+  }
   return {ok: true};
 }
-export async function getTyping(env, chatId, uid) {
+export async function getTyping(env, chatId, uid, db) {
   const v = env?.CACHE ? await env.CACHE.get(`typing:${chatId}:${uid}`, "json").catch(() => null) : null;
-  return {typing: !!(v?.active && Date.now() - v.at < 8000)};
+  if (v?.active && Date.now() - v.at < 8000) return {typing: true};
+  if (db && safeChat(chatId) && safeId(uid)) {
+    const doc = await db.get(`chats/${chatId}/typing/${uid}`).catch(() => null);
+    const at = timeMs(doc?.data?.updatedAt);
+    if (doc?.data?.active && at && Date.now() - at < 8000 && at <= Date.now() + 5000) return {typing: true};
+  }
+  return {typing: false};
 }
 export async function cloudUsage(env) {
   const limites = {d1Writes: 100000, d1Reads: 5000000, kvWrites: 1000, kvReads: 100000, workerRequests: 100000};

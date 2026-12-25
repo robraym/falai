@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "3.1",
+      "date": "25/12/2026",
+      "sections": [
+        {
+          "title": "Correções",
+          "items": [
+            "Selinho offline há X min na lista e visto há X min na conversa de volta, igual à 2.9.",
+            "Online/offline e digitando funcionam entre todas as versões."
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.0",
       "date": "25/12/2026",
       "sections": [
