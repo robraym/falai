@@ -76,7 +76,7 @@ test("sem bindings não quebra", async () => {
   assert.equal((await getPresence({}, "u")).online, false);
   assert.equal(await getMedia({}, "x"), null);
 });
-test("presença/digitando juntam D1 e Firestore da 2.9", async () => {
+test("presença/digitando juntam D1 e Firestore da 2.9, sem espelhar gravação", async () => {
   const env = {DB: d1(), CACHE: kv()};
   const writes = [];
   let lists = 0;
@@ -90,11 +90,10 @@ test("presença/digitando juntam D1 e Firestore da 2.9", async () => {
   assert.equal(p.online, false); assert.ok(Date.now() - p.lastSeen >= 119000);
   await getPresence(env, "u2", db); // consulta de 5s reaproveita a lista por 15s
   assert.equal(lists, 1);
-  await setPresence(env, "u2", "d1", true, db); // espelha p/ 2.9 enxergar
-  assert.equal(writes[0].path, "presence/u2/sessions/d1");
+  await setPresence(env, "u2", "d1", true, db); // app já grava no Firestore; Worker só D1
   assert.equal((await getPresence(env, "u2", db)).online, true);
   assert.equal((await getTyping(env, chat, "u2", db)).typing, true);
   await setTyping(env, chat, "u2", true, db);
-  assert.equal(writes[1].path, `chats/${chat}/typing/u2`);
+  assert.equal(writes.length, 0); // nenhuma gravação duplicada no Firestore
   assert.equal(env.CACHE.calls.put, 0);
 });

@@ -51,9 +51,11 @@ export async function getMedia(env, key) {
   return v ? new Uint8Array(v) : null;
 }
 // Presença/digitando no D1: online = heartbeat <70s, digitando <8s (mesmas
-// regras de sempre). Espelho/leitura também no Firestore (igual à 2.9): quem
-// está na 2.9 só grava lá e só lê de lá; sem juntar os dois, o selinho
-// offline/visto sumia entre versões. KV só como reserva se o D1 falhar e
+// regras de sempre). O app (3.3) já grava presença/digitando uma vez no
+// Firestore, então o Worker NÃO espelha essa gravação: aqui só D1, sem
+// duplicar a escrita no Firestore. A leitura continua juntando D1 +
+// Firestore: quem está na 2.9 só grava/lê lá, e a gravação direta do app
+// novo continua visível para ele. KV só como reserva se o D1 falhar e
 // leitura do legado enquanto o aparelho ainda não gravou no D1.
 const safeId = v => typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 const safeChat = v => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
@@ -62,7 +64,7 @@ const timeMs = v => v instanceof Date ? v.getTime() : (typeof v === "number" ? v
 // fica 15s em memória para não gastar leitura a cada consulta. O selinho no
 // app também ouve o Firestore em tempo real e a parte do D1 é sempre fresca.
 const firestorePresenceCache = new Map();
-export async function setPresence(env, uid, deviceId, active, db) {
+export async function setPresence(env, uid, deviceId, active) {
   const at = Date.now();
   let saved = false;
   if (env?.DB && safeId(uid) && safeId(deviceId) && await ensureSchema(env)) {
@@ -77,9 +79,6 @@ export async function setPresence(env, uid, deviceId, active, db) {
     await countCloudOp(env, "kvWrites");
   }
   firestorePresenceCache.delete(uid);
-  if (db && safeId(uid) && safeId(deviceId)) {
-    await db.commit([db.write(`presence/${uid}/sessions/${deviceId}`, {active: !!active, updatedAt: new Date(at)})]).catch(() => {});
-  }
   return {ok: true};
 }
 export async function getPresence(env, uid, db) {
@@ -123,7 +122,7 @@ export async function getPresence(env, uid, db) {
   }
   return {online: lastActive > 0 && Date.now() - lastActive < 70000, lastSeen, lastActive};
 }
-export async function setTyping(env, chatId, uid, active, db) {
+export async function setTyping(env, chatId, uid, active) {
   const at = Date.now();
   let saved = false;
   if (env?.DB && safeChat(chatId) && safeId(uid) && await ensureSchema(env)) {
@@ -134,9 +133,6 @@ export async function setTyping(env, chatId, uid, active, db) {
     ]).then(() => true).catch(() => false);
   }
   if (!saved && env?.CACHE) await env.CACHE.put(`typing:${chatId}:${uid}`, JSON.stringify({active: !!active, at}), {expirationTtl: 60});
-  if (db && safeChat(chatId) && safeId(uid)) {
-    await db.commit([db.write(`chats/${chatId}/typing/${uid}`, {active: !!active, updatedAt: new Date(at)})]).catch(() => {});
-  }
   return {ok: true};
 }
 export async function getTyping(env, chatId, uid, db) {

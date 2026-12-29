@@ -77,9 +77,9 @@ export default {
       const action = url.pathname.slice(4);
       const handlers = {registerProfile, discoverContacts, openChat, registerDevice, unregisterDevice, acknowledgeMessages, updateProfilePhoto, updateProfileAbout, sendNudge, getAppUpdate,
         deleteChatMedia,
-        setPresence: (db, user, data) => setPresence(env, user.uid, String(data.deviceId || "app"), data.active, db),
+        setPresence: (db, user, data) => setPresence(env, user.uid, String(data.deviceId || "app"), data.active),
         getPresence: (db, user, data) => getPresence(env, String(data.uid || ""), db),
-        setTyping: (db, user, data) => setTyping(env, String(data.chatId || ""), user.uid, data.active, db),
+        setTyping: (db, user, data) => setTyping(env, String(data.chatId || ""), user.uid, data.active),
         getTyping: (db, user, data) => getTyping(env, String(data.chatId || ""), String(data.uid || ""), db),
         getPessoaSettings: async (db, user) => ({...await getPessoaSettings(db, user), ...await getPessoaAiSettings(db, user), ...await getPessoaAboutSettings(db)}),
         getPessoaAiUsage: async (db, user) => { await pessoaAccount(db, user); return getPessoaAiSettings(db, user); },
