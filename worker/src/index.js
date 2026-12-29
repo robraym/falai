@@ -1,7 +1,7 @@
 import {ApiError, requireValue, chatId} from "./validation.js";
 import {verifyUser, serviceAccount} from "./google.js";
 import {Firestore} from "./firestore.js";
-import {registerProfile, discoverContacts, openChat, persistMessage, quota, registerDevice, unregisterDevice, acknowledgeMessages, updateProfilePhoto, updateProfileAbout, sendNudge, uploadChatMedia, downloadChatMedia, deleteChatMedia} from "./service.js";
+import {registerProfile, discoverContacts, openChat, persistMessage, quota, MESSAGE_QUOTA_LIMIT, registerDevice, unregisterDevice, acknowledgeMessages, updateProfilePhoto, updateProfileAbout, sendNudge, uploadChatMedia, downloadChatMedia, deleteChatMedia} from "./service.js";
 import {dispatchJob, drainOutbox, sendPush} from "./push.js";
 import {changeMessage, deleteConversation, clearConversation, setMessageReaction} from "./mutations.js";
 import {setDefaultTimer, setChatTimer, expireMessages} from "./timers.js";
@@ -101,7 +101,7 @@ export default {
       }
       const data = await readBody(request);
       if (action === "sendMessage") {
-        await quota(db, user.uid, "messages", 1, 600);
+        await quota(db, user.uid, "messages", 1, MESSAGE_QUOTA_LIMIT, typeof data.chatId === "string" && typeof data.messageId === "string" ? `${data.chatId}_${data.messageId}` : undefined);
         const result = await persistMessage(db, user.uid, data);
         context.waitUntil(mirrorMessage(env, {chatId: data.chatId, messageId: data.messageId, senderId: user.uid, kind: data.kind, text: data.text}).catch(() => {}));
         context.waitUntil(countCloudOp(env, "workerRequests").catch(() => {}));

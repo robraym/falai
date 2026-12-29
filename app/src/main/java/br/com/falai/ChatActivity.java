@@ -542,10 +542,12 @@ public final class ChatActivity extends FalaiActivity {
         for (org.json.JSONObject item : OutgoingQueue.items(this, Backend.uid(), chatId)) {
             String id = item.optString("id");
             if (loaded.containsKey(id) && !animatingOutgoing.contains(id)) { OutgoingQueue.remove(this, Backend.uid(), id); continue; }
-            String state = "failed".equals(item.optString("state")) ? "Não foi possível enviar" : animatingOutgoing.contains(id) ? "" : "sent".equals(item.optString("state")) ? "Enviada ✓" : hasInternet() ? "" : getString(R.string.outgoing_waiting);
+            boolean limited = "failed".equals(item.optString("state")) && "resource-exhausted".equals(item.optString("error"));
+            int limitText = "audio".equals(item.optString("kind")) ? R.string.audio_daily_limit : "image".equals(item.optString("kind")) ? R.string.photo_daily_limit : R.string.message_daily_limit;
+            String state = limited ? getString(limitText) : "failed".equals(item.optString("state")) ? "Não foi possível enviar" : animatingOutgoing.contains(id) ? "" : "sent".equals(item.optString("state")) ? "Enviada ✓" : hasInternet() ? "" : getString(R.string.outgoing_waiting);
             MessageAdapter.Notice notice = new MessageAdapter.Notice("outgoing:" + id, item.optString("text"), state, item.optLong("time"), () -> {
                 if (!"failed".equals(item.optString("state"))) return;
-                new AlertDialog.Builder(this).setMessage(R.string.error_send)
+                new AlertDialog.Builder(this).setMessage(limited ? limitText : R.string.error_send)
                         .setPositiveButton(R.string.retry, (dialog, which) -> OutgoingQueue.retry(this, Backend.uid(), item))
                         .setNegativeButton(R.string.discard, (dialog, which) -> OutgoingQueue.remove(this, Backend.uid(), id)).show();
             });

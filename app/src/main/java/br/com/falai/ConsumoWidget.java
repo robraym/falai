@@ -31,11 +31,26 @@ public final class ConsumoWidget extends AppWidgetProvider {
 
     @Override public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         for (int id : ids) render(context, manager, id);
+        refresh(context);
+        schedulePeriodic(context);
+    }
+    /** Busca o uso agora e redesenha; chamado ao enviar/receber mensagem. */
+    static void refresh(Context context) {
+        Context app = context.getApplicationContext();
         new Thread(() -> {
-            fetch(context);
-            AppWidgetManager m = AppWidgetManager.getInstance(context);
-            for (int id : m.getAppWidgetIds(new ComponentName(context, ConsumoWidget.class))) render(context, m, id);
+            fetch(app);
+            AppWidgetManager m = AppWidgetManager.getInstance(app);
+            for (int id : m.getAppWidgetIds(new ComponentName(app, ConsumoWidget.class))) render(app, m, id);
         }).start();
+    }
+    /** Periódico curto (15 min, mínimo do WorkManager); o sistema também chama a cada 30 min. */
+    private static void schedulePeriodic(Context context) {
+        androidx.work.PeriodicWorkRequest request = new androidx.work.PeriodicWorkRequest.Builder(
+                ConsumoWidgetWorker.class, 15, java.util.concurrent.TimeUnit.MINUTES)
+            .setConstraints(new androidx.work.Constraints.Builder()
+                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()).build();
+        androidx.work.WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            "consumo-widget", androidx.work.ExistingPeriodicWorkPolicy.KEEP, request);
     }
 
     private static void fetch(Context context) {

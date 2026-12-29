@@ -37,14 +37,15 @@ final class OutgoingQueue {
     static synchronized void remove(Context context, String owner, String id) {
         prefs(context, owner).edit().remove(id).commit(); notifyChange(context);
     }
-    static synchronized void fail(Context context, String owner, JSONObject item) {
-        try { item.put("state", "failed"); prefs(context, owner).edit().putString(item.getString("id"), item.toString()).commit(); notifyChange(context); } catch (Exception ignored) { }
+    static synchronized void fail(Context context, String owner, JSONObject item) { fail(context, owner, item, ""); }
+    static synchronized void fail(Context context, String owner, JSONObject item, String error) {
+        try { item.put("state", "failed").put("error", error == null ? "" : error); prefs(context, owner).edit().putString(item.getString("id"), item.toString()).commit(); notifyChange(context); } catch (Exception ignored) { }
     }
     static synchronized void sent(Context context, String owner, JSONObject item) {
         try { item.put("state", "sent"); prefs(context, owner).edit().putString(item.getString("id"), item.toString()).commit(); notifyChange(context); } catch (Exception ignored) { }
     }
     static synchronized void retry(Context context, String owner, JSONObject item) {
-        try { item.put("state", "pending"); prefs(context, owner).edit().putString(item.getString("id"), item.toString()).commit(); schedule(context, owner, item.getString("chat")); notifyChange(context); } catch (Exception ignored) { }
+        try { item.put("state", "pending").put("error", ""); prefs(context, owner).edit().putString(item.getString("id"), item.toString()).commit(); schedule(context, owner, item.getString("chat")); notifyChange(context); } catch (Exception ignored) { }
     }
     static void schedule(Context context, String owner, String chat) {
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(OutgoingWorker.class)

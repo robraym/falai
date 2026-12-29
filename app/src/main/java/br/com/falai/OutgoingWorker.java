@@ -27,13 +27,13 @@ public final class OutgoingWorker extends Worker {
                     Tasks.await(Backend.uploadChatMedia(chat, id, bytes, "audio".equals(kind) ? "audio/aac" : "image/jpeg"), 90, TimeUnit.SECONDS);
                 }
                 Tasks.await(Backend.call("sendMessage", data), 60, TimeUnit.SECONDS);
-                OutgoingQueue.sent(getApplicationContext(), owner, item);
+                OutgoingQueue.sent(getApplicationContext(), owner, item); ConsumoWidget.refresh(getApplicationContext());
             } catch (Exception e) {
                 Throwable cause = e.getCause() == null ? e : e.getCause();
                 if (cause instanceof Backend.ApiException && !"unavailable".equals(((Backend.ApiException) cause).code)) {
-                    OutgoingQueue.fail(getApplicationContext(), owner, item); continue;
+                    OutgoingQueue.fail(getApplicationContext(), owner, item, ((Backend.ApiException) cause).code); continue;
                 }
-                if (cause instanceof java.io.FileNotFoundException) { OutgoingQueue.fail(getApplicationContext(), owner, item); continue; }
+                if (cause instanceof java.io.FileNotFoundException) { OutgoingQueue.fail(getApplicationContext(), owner, item, ((Backend.ApiException) cause).code); continue; }
                 return Result.retry();
             }
         }

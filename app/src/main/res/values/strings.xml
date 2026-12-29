@@ -84,7 +84,7 @@
     <string name="photo_wait">Aguarde o envio atual terminar.</string>
     <string name="photo_prepare_error">Não foi possível preparar esta foto. Escolha outra ou tente novamente.</string>
     <string name="photo_expired">Esta foto não está mais disponível no servidor.</string>
-    <string name="photo_daily_limit">Limite de 10 fotos por dia atingido nesta conta.</string>
+    <string name="photo_daily_limit">Limite de fotos atingido nesta conta. Aguarde e tente novamente.</string>
     <string name="profile_name">Nome</string>
     <string name="profile_email">E-mail</string>
     <string name="profile_email_hint">O e-mail é o da sua conta Google e não pode ser alterado aqui.</string>
@@ -137,7 +137,7 @@
     <string name="audio_permission">Permita o microfone para gravar áudio.</string>
     <string name="audio_error">Não foi possível gravar ou reproduzir este áudio.</string>
     <string name="audio_unavailable">Este áudio não está mais disponível.</string>
-    <string name="audio_daily_limit">Limite de 10 áudios por dia atingido nesta conta.</string>
+    <string name="audio_daily_limit">Limite de áudios atingido nesta conta. Aguarde e tente novamente.</string>
     <string name="audio_play">Reproduzir áudio</string>
     <string name="audio_stop">Parar áudio</string>
     <string name="audio_pause">Pausar áudio</string>
@@ -185,6 +185,7 @@
     <string name="google_no_account">Nenhuma conta Google disponível. Adicione uma conta Google ao celular e tente novamente.</string>
     <string name="server_unavailable">O serviço de mensagens está temporariamente indisponível. Tente novamente em instantes.</string>
     <string name="error_connection">Não foi possível concluir. Confira sua conexão e tente novamente.</string>
+    <string name="message_daily_limit">Limite de mensagens atingido nesta conta. Aguarde e tente novamente.</string>
     <string name="error_limit">Muitas tentativas. Aguarde um pouco e tente novamente.</string>
     <string name="error_permission">Sua sessão não pôde ser confirmada. Entre novamente ou atualize o Falaí.</string>
     <string name="error_not_found">Este contato ou esta conversa não está mais disponível.</string>

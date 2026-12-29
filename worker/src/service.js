@@ -25,24 +25,27 @@ export async function updateProfilePhoto(db, user, data) {
   return {ok: true};
 }
 
-export async function quota(db, uid, action, amount, limit) {
-  await db.transaction(async tx => {
-    const path = `quotas/${uid}_${action}`;
-    const previous = (await tx.get(path))?.data;
-    const now = Date.now(); const same = previous && previous.start > now - 3600000;
-    const count = (same ? previous.count : 0) + amount;
-    if (count > limit) throw new ApiError(429, "resource-exhausted");
-    tx.set(path, {start: same ? previous.start : now, count});
-  });
-}
-async function dailyQuota(db, uid, action, amount, limit) {
+// Áudio/foto sem teto por conta (decisão do Robson, 2026-12-28): só conta o uso.
+export const MEDIA_DAILY_LIMIT = Infinity;
+export const MESSAGE_QUOTA_LIMIT = 1000;
+async function windowQuota(db, uid, action, amount, limit, windowMs, dedupeKey) {
   await db.transaction(async tx => {
     const path = `quotas/${uid}_${action}`, previous = (await tx.get(path))?.data;
-    const now = Date.now(), same = previous && previous.start > now - 86400000;
+    const now = Date.now(), same = previous && previous.start > now - windowMs;
+    const ids = same && Array.isArray(previous.ids) ? previous.ids : [];
+    // Retry do mesmo envio (mesmo messageId) não consome cota de novo.
+    if (dedupeKey && ids.includes(dedupeKey)) return;
     const count = (same ? previous.count : 0) + amount;
     if (count > limit) throw new ApiError(429, "resource-exhausted");
-    tx.set(path, {start: same ? previous.start : now, count});
+    tx.set(path, {start: same ? previous.start : now, count,
+      ...(dedupeKey ? {ids: [...ids, dedupeKey]} : ids.length ? {ids} : {})});
   });
+}
+export async function quota(db, uid, action, amount, limit, dedupeKey) {
+  await windowQuota(db, uid, action, amount, limit, 3600000, dedupeKey);
+}
+export async function dailyQuota(db, uid, action, amount, limit, dedupeKey) {
+  await windowQuota(db, uid, action, amount, limit, 86400000, dedupeKey);
 }
 export async function registerProfile(db, user, data) {
   const name = typeof data.name === "string" ? data.name.trim() : "";
@@ -162,7 +165,7 @@ export async function uploadChatMedia(db, user, chatId, messageId, bytes, mime =
     if (existing.data.senderId === user.uid && existing.data.chatId === chatId) return {ok: true};
     throw new ApiError(409, "already-exists");
   }
-  await dailyQuota(db, user.uid, audio ? "chatAudio" : "chatMedia", 1, 10);
+  await dailyQuota(db, user.uid, audio ? "chatAudio" : "chatMedia", 1, MEDIA_DAILY_LIMIT, `${chatId}_${messageId}`);
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
   const photo = btoa(binary);

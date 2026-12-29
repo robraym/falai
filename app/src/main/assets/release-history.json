@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "3.2",
+      "date": "28/12/2026",
+      "sections": [
+        {
+          "title": "Correções",
+          "items": [
+            "Áudio e foto sem limite por dia nesta conta; o widget de consumo avisa o gasto.",
+            "Widget de consumo atualiza ao enviar/receber mensagem e a cada 15 minutos.",
+            "Se algum limite for atingido, a mensagem mostra o motivo certo."
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.1",
       "date": "25/12/2026",
       "sections": [

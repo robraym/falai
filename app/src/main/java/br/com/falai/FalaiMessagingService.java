@@ -70,6 +70,7 @@ public final class FalaiMessagingService extends FirebaseMessagingService {
         if (messageId != null && getSharedPreferences("deleted_notices", MODE_PRIVATE).getBoolean(messageId, false)) return;
         if (messageId != null && messageId.matches("[a-f0-9-]{36}"))
             ReceiptWorker.schedule(chatId, java.util.Collections.singletonList(messageId), false);
+        ConsumoWidget.refresh(this);
         boolean directReply = recipient.equals(message.getData().get("replySenderId"));
         if ("true".equals(message.getData().get("silent")) || (ArchivedChats.contains(this, recipient, chatId) && !directReply)) return;
         long createdAt = message.getSentTime();
