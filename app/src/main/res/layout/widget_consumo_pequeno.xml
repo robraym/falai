@@ -7,7 +7,7 @@
     android:orientation="vertical"
     android:padding="12dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-        <ImageView android:layout_width="38dp" android:layout_height="38dp" android:src="@mipmap/ic_launcher" />
+        <ImageView android:id="@+id/widget_foto" android:layout_width="38dp" android:layout_height="38dp" android:src="@mipmap/ic_launcher" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
             android:text="Falaí" android:textColor="#FFFFFF" android:textSize="21sp" android:textStyle="bold" />
     </LinearLayout>
@@ -16,18 +16,18 @@
         android:maxLines="1" android:text="renova em --" android:textColor="#AAAAAF" android:textSize="10sp" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="Leituras" android:textColor="#E6E6E6" android:textSize="12sp" />
+            android:text="Leituras" android:textColor="#E6E6E6" android:textSize="10sp" />
         <TextView android:id="@+id/widget_leituras_valor" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="--" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            android:text="--" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" />
     </LinearLayout>
     <ProgressBar android:id="@+id/widget_leituras_barra" style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="3dp"
         android:max="100" android:progress="0" android:progressDrawable="@drawable/widget_barra_leituras" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="Gravações" android:textColor="#E6E6E6" android:textSize="12sp" />
+            android:text="Gravações" android:textColor="#E6E6E6" android:textSize="10sp" />
         <TextView android:id="@+id/widget_gravacoes_valor" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="--" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold" />
+            android:text="--" android:textColor="#FFFFFF" android:textSize="11sp" android:textStyle="bold" />
     </LinearLayout>
     <ProgressBar android:id="@+id/widget_gravacoes_barra" style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="3dp"

@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "3.3",
+      "date": "28/12/2026",
+      "sections": [
+        {
+          "title": "Correções",
+          "items": [
+            "Widget de consumo do dia mostra a foto do perfil e o número exato usado/limite, sem ficar zerado no percentual."
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.2",
       "date": "28/12/2026",
       "sections": [

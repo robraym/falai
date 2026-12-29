@@ -7,7 +7,7 @@
     android:orientation="vertical"
     android:padding="12dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-        <ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@mipmap/ic_launcher" />
+        <ImageView android:id="@+id/widget_foto" android:layout_width="44dp" android:layout_height="44dp" android:src="@mipmap/ic_launcher" />
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="8dp"
             android:text="Falaí" android:textColor="#FFFFFF" android:textSize="24sp" android:textStyle="bold" />
         <TextView android:id="@+id/widget_renova" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -17,7 +17,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="Leituras" android:textColor="#E6E6E6" android:textSize="14sp" />
         <TextView android:id="@+id/widget_leituras_valor" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="--" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" />
+            android:text="--" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
     </LinearLayout>
     <ProgressBar android:id="@+id/widget_leituras_barra" style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent" android:layout_height="14dp" android:layout_marginTop="4dp"
@@ -26,7 +26,7 @@
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="Gravações" android:textColor="#E6E6E6" android:textSize="14sp" />
         <TextView android:id="@+id/widget_gravacoes_valor" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="--" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" />
+            android:text="--" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
     </LinearLayout>
     <ProgressBar android:id="@+id/widget_gravacoes_barra" style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent" android:layout_height="14dp" android:layout_marginTop="4dp"

@@ -24,7 +24,7 @@ final class ProfileController {
             return Backend.call("updateProfilePhoto", Backend.data("photo", photo));
         }).addOnCompleteListener(activity, task -> {
             busy = false;
-            if (task.isSuccessful()) AvatarView.invalidatePhoto(owner);
+            if (task.isSuccessful()) { AvatarView.invalidatePhoto(owner); ConsumoWidget.refresh(activity); }
             else Toast.makeText(activity, R.string.photo_error, Toast.LENGTH_LONG).show();
             render();
         });
@@ -118,7 +118,7 @@ final class ProfileController {
             if (which == 0) picker.launch("image/*");
             else new AlertDialog.Builder(activity).setMessage(R.string.remove_photo_question).setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.remove_photo, (confirmation, button) -> {
                 busy = true; render(); Backend.call("updateProfilePhoto", Backend.data("photo", null)).addOnCompleteListener(activity, task -> {
-                    busy = false; if (task.isSuccessful()) AvatarView.invalidatePhoto(owner); else Toast.makeText(activity, R.string.photo_error, Toast.LENGTH_LONG).show(); render();
+                    busy = false; if (task.isSuccessful()) { AvatarView.invalidatePhoto(owner); ConsumoWidget.refresh(activity); } else Toast.makeText(activity, R.string.photo_error, Toast.LENGTH_LONG).show(); render();
                 });
             }).show();
         }).setNegativeButton(R.string.cancel, null).show();
