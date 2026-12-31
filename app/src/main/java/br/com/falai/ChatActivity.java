@@ -414,7 +414,7 @@ public final class ChatActivity extends FalaiActivity {
         status.setVisibility(View.VISIBLE);
         status.setText(R.string.error_chat_loading);
     }
-    @Override protected void onResume() { super.onResume(); visibleChat = chatId; SentMessageSound.resume(this, chatId); if (presence != null) presence.resume(); if (messageScroll != null) messageScroll.requestAlignment(); if (messages != null) { messages.post(this::acknowledgeVisible); refreshPendingDeletions(); } }
+    @Override protected void onResume() { super.onResume(); visibleChat = chatId; ChatNotifications.cancel(this, chatId); SentMessageSound.resume(this, chatId); if (presence != null) presence.resume(); if (messageScroll != null) messageScroll.requestAlignment(); if (messages != null) { messages.post(this::acknowledgeVisible); refreshPendingDeletions(); } }
     @Override public void onWindowFocusChanged(boolean focused) { super.onWindowFocusChanged(focused); if (focused && messages != null) messages.post(this::acknowledgeVisible); }
     @Override protected void onPause() { if (model != null) model.saveDraft(); dismissQuickReactions(); SentMessageSound.pause(); AudioMessageView.stopAll(); visibleChat = null; if (presence != null) presence.pause(); super.onPause(); }
     @Override protected void onStop() { deletionHandler.removeCallbacks(refreshDeletionUndo); if (listener != null) { listener.remove(); listener = null; } if (chatListener != null) { chatListener.remove(); chatListener = null; } super.onStop(); }
@@ -1114,7 +1114,7 @@ public final class ChatActivity extends FalaiActivity {
             DocumentSnapshot doc = adapter.at(position);
             if (doc != null && !HistoryRetention.expired(doc) && !Backend.uid().equals(doc.getString("senderId")) && doc.getTimestamp("readAt") == null && readQueued.add(doc.getId())) read.add(doc.getId());
         }
-        ReceiptWorker.schedule(chatId, read, true);
+        ChatNotifications.cancel(this, chatId); ReceiptWorker.schedule(chatId, read, true);
     }
     private void loadOlder() {
         if (loadingOlder || oldest == null) return;

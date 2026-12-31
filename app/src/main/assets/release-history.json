@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "3.4",
+      "date": "29/12/2026",
+      "sections": [
+        {
+          "title": "Correções",
+          "items": [
+            "Ao abrir e ler a conversa direto no Falaí, a notificação dela some da barra, mesmo sem tocar na notificação."
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.3",
       "date": "28/12/2026",
       "sections": [
