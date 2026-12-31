@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "3.5",
+      "date": "31/12/2026",
+      "sections": [
+        {
+          "title": "Correções",
+          "items": [
+            "Linha Arquivadas alinhada com os contatos: ícone centralizado na coluna das fotos e nome alinhado com os nomes."
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.4",
       "date": "29/12/2026",
       "sections": [
