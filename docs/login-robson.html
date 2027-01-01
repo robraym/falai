@@ -30,8 +30,14 @@ document.getElementById("go").onclick=async()=>{
   const t=GoogleAuthProvider.credentialFromResult(cred).accessToken;
   if(!t)throw new Error("Google não devolveu acesso ao Drive");
   const content="FALAI_API_KEY="+API_KEY+"\nFALAI_REFRESH_TOKEN="+cred.user.refreshToken+"\nFALAI_UID="+cred.user.uid+"\nFALAI_EMAIL="+cred.user.email+"\n";
-  const id=await saveToDrive(t,content);
-  out.textContent="Pronto. Logado como "+cred.user.email+"\nUID: "+cred.user.uid+"\nAcesso salvo no Drive privado dessa conta ("+FILE_NAME+").\nArquivo: "+id;
+  try{
+   const id=await saveToDrive(t,content);
+   out.textContent="Pronto. Logado como "+cred.user.email+"\nUID: "+cred.user.uid+"\nAcesso salvo no Drive privado dessa conta ("+FILE_NAME+").\nArquivo: "+id;
+  }catch(driveError){
+   const blob=new Blob([content],{type:"text/plain"});
+   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=FILE_NAME;a.click();
+   out.textContent="Pronto. Logado como "+cred.user.email+"\nUID: "+cred.user.uid+"\nDrive recusou ("+driveError.message+"); acesso baixado como "+FILE_NAME+" para guardar no privado, sem mostrar token.";
+  }
  }catch(e){out.textContent="Erro: "+(e.code||"")+" — "+e.message;}
 };
 </script></body>
