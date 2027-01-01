@@ -1,25 +1,37 @@
 <!doctype html><meta charset="utf-8"><title>Falaí — login Robson</title>
 <body style="font-family:sans-serif;max-width:640px;margin:40px auto;padding:0 16px">
 <h2>Falaí: login uma vez (Robson)</h2>
-<button id="go" style="padding:10px 18px">Entrar com Google</button>
-<button id="dl" style="padding:10px 18px;display:none">Baixar token</button>
+<p>Entre com a conta Google do Robson. O acesso é salvo automaticamente num arquivo privado do Drive dessa mesma conta, para o José usar. O token não é mostrado na tela.</p>
+<button id="go" style="padding:10px 18px">Entrar com Google e salvar acesso</button>
 <pre id="out" style="white-space:pre-wrap;background:#eee;padding:12px"></pre>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth, GoogleAuthProvider, signInWithPopup} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-let token="";
-document.getElementById("go").onclick = async () => {
-  const out=document.getElementById("out");
-  try {
-    const app=initializeApp({apiKey:"AIzaSyBJKFNahkFJ4KJroxRvAgnxDcrQz2l3JI8",authDomain:"falai-4d04c.firebaseapp.com",projectId:"falai-4d04c"});
-    const cred=await signInWithPopup(getAuth(app),new GoogleAuthProvider());
-    token=cred.user.refreshToken;
-    out.textContent="Logado como "+cred.user.email;
-    document.getElementById("dl").style.display="inline-block";
-  } catch(e){ out.textContent="Erro: "+e.code+" — "+e.message; }
-};
-document.getElementById("dl").onclick=()=>{
-  const blob=new Blob(["FALAI_API_KEY=AIzaSyBJKFNahkFJ4KJroxRvAgnxDcrQz2l3JI8\nFALAI_REFRESH_TOKEN="+token+"\n"],{type:"text/plain"});
-  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="falai-token-robson.txt";a.click();
+const API_KEY="AIzaSyBJKFNahkFJ4KJroxRvAgnxDcrQz2l3JI8";
+const FILE_NAME="falai-acesso-jose.txt";
+async function driveFetch(t,url,options={}){const r=await fetch(url,{...options,headers:{Authorization:"Bearer "+t,...(options.headers||{})}});if(!r.ok)throw new Error("Drive respondeu "+r.status);return r;}
+async function saveToDrive(t,content){
+ const q=encodeURIComponent("name='"+FILE_NAME+"' and trashed=false");
+ const list=await(await driveFetch(t,"https://www.googleapis.com/drive/v3/files?q="+q+"&fields=files(id,name)")).json();
+ const b="falai"+Date.now();
+ const body="--"+b+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({name:FILE_NAME,mimeType:"text/plain"})+"\r\n--"+b+"\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n"+content+"\r\n--"+b+"--";
+ const ex=list.files&&list.files[0];
+ const url=ex?"https://www.googleapis.com/upload/drive/v3/files/"+ex.id+"?uploadType=multipart":"https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart";
+ const saved=await(await driveFetch(t,url,{method:ex?"PATCH":"POST",headers:{"Content-Type":"multipart/related; boundary="+b},body})).json();
+ return saved.id;
+}
+document.getElementById("go").onclick=async()=>{
+ const out=document.getElementById("out");out.textContent="Entrando…";
+ try{
+  const app=initializeApp({apiKey:API_KEY,authDomain:"falai-4d04c.firebaseapp.com",projectId:"falai-4d04c"});
+  const provider=new GoogleAuthProvider();
+  provider.addScope("https://www.googleapis.com/auth/drive.file");
+  const cred=await signInWithPopup(getAuth(app),provider);
+  const t=GoogleAuthProvider.credentialFromResult(cred).accessToken;
+  if(!t)throw new Error("Google não devolveu acesso ao Drive");
+  const content="FALAI_API_KEY="+API_KEY+"\nFALAI_REFRESH_TOKEN="+cred.user.refreshToken+"\nFALAI_UID="+cred.user.uid+"\nFALAI_EMAIL="+cred.user.email+"\n";
+  const id=await saveToDrive(t,content);
+  out.textContent="Pronto. Logado como "+cred.user.email+"\nUID: "+cred.user.uid+"\nAcesso salvo no Drive privado dessa conta ("+FILE_NAME+").\nArquivo: "+id;
+ }catch(e){out.textContent="Erro: "+(e.code||"")+" — "+e.message;}
 };
 </script></body>
